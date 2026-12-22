@@ -10,9 +10,9 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Release Tag (e.g. v2.4.2)'
+        description: 'Release Tag (e.g. v2.4.3)'
         required: false
-        default: 'v2.4.2'
+        default: 'v2.4.3'
       draft:
         description: 'Create Draft Release'
         type: boolean
@@ -56,13 +56,23 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y aapt zipalign apksigner file zip unzip gzip
 
+      - name: Restore Persistent Signing Keystore Cache
+        uses: actions/cache@v4
+        with:
+          path: tools/debug.keystore
+          key: agy-persistent-keystore-cuoi-v1
+
       - name: Prepare Vendor Inputs & Signing Keystore
         env:
           VENDOR_URL: ${{ inputs.vendor_url || secrets.VENDOR_DOWNLOAD_URL }}
         run: |
           mkdir -p tools
           
-          # 1. Generate debug keystore if absent
+          # 1. Restore persistent keystore from secret if provided, else generate
+          if [ -n "${{ secrets.AGY_KEYSTORE_B64 }}" ]; then
+            echo "[CI] Restoring persistent keystore from AGY_KEYSTORE_B64 secret..."
+            echo "${{ secrets.AGY_KEYSTORE_B64 }}" | base64 -d > tools/debug.keystore
+          fi
           if [ ! -f "tools/debug.keystore" ]; then
             echo "[CI] Generating debug keystore..."
             keytool -genkey -v -keystore tools/debug.keystore \
