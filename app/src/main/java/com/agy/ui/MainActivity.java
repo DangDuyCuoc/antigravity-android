@@ -66,6 +66,7 @@ public class MainActivity extends Activity
     private ShizukuBridge shizukuBridge;
     private AndroidBridge androidBridge;
     private WebViewHost webViewHost;
+    private com.agy.ui.webview.FreeAgentHost freeAgentHost;
     private SplashController splash;
     private FrameLayout rootLayout;
 
@@ -161,6 +162,8 @@ public class MainActivity extends Activity
 
         splash.installExitAnimation(this);
 
+        freeAgentHost = new com.agy.ui.webview.FreeAgentHost(this, rootLayout, webViewHost);
+
         splashDeadline = System.currentTimeMillis() + SPLASH_TIMEOUT_MS;
         requestStoragePermissions();
 
@@ -213,6 +216,9 @@ public class MainActivity extends Activity
     public void dismissSplash() {
         Log.i(TAG, "dismissSplash: fading out splashView (280ms)");
         splash.dismiss();
+        if (freeAgentHost != null) {
+            freeAgentHost.showSwitcherButton();
+        }
         deliverPendingSharedText();
     }
 
@@ -261,6 +267,10 @@ public class MainActivity extends Activity
         if (rootLayout != null) {
             rootLayout.removeAllViews();
         }
+        if (freeAgentHost != null) {
+            freeAgentHost.destroy();
+            freeAgentHost = null;
+        }
         if (webViewHost != null) {
             WebView wv = webViewHost.getWebView();
             if (wv != null) {
@@ -304,6 +314,9 @@ public class MainActivity extends Activity
         if (webViewHost != null) {
             AppLifecycle.pause(webViewHost.getWebView());
         }
+        if (freeAgentHost != null) {
+            freeAgentHost.onPause();
+        }
         super.onPause();
     }
 
@@ -320,6 +333,9 @@ public class MainActivity extends Activity
         activeActivity = this;
         if (webViewHost != null) {
             AppLifecycle.resume(webViewHost.getWebView());
+        }
+        if (freeAgentHost != null) {
+            freeAgentHost.onResume();
         }
         refreshTheme();
         if (appLoaded) {
@@ -343,6 +359,9 @@ public class MainActivity extends Activity
 
     @Override
     public void onBackPressed() {
+        if (freeAgentHost != null && freeAgentHost.handleBack()) {
+            return;
+        }
         if (!BackNavigator.handle(webViewHost != null ? webViewHost.getWebView() : null)) {
             super.onBackPressed();
         }
