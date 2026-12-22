@@ -628,17 +628,20 @@ HTML_PAGE = r"""<!DOCTYPE html>
     .ws-file-viewer.open { display: flex; }
     .ws-file-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 14px; background: #18181b; border-bottom: 1px solid #27272a; font-size: 0.8rem; color: #7dd3fc; font-family: monospace; gap: 8px; }
     .ws-file-pre { flex: 1; overflow: auto; padding: 12px 14px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.76rem; line-height: 1.45; color: #d4d4d8; white-space: pre; background: #0b0b0c; }
-    /* Built-in Terminal Tab */
-    #ws-tab-term { display: none; flex-direction: column; flex: 1; overflow: hidden; }
+    /* Built-in Terminal Tab (Termux / CMD style) */
+    #ws-tab-term { display: none; flex-direction: column; flex: 1; overflow: hidden; background: #070709; }
     #ws-tab-term.active { display: flex; }
-    .term-cwd-bar { display: flex; align-items: center; justify-content: space-between; padding: 6px 12px; background: #18181b; border-bottom: 1px solid #27272a; font-family: monospace; font-size: 0.74rem; color: #7dd3fc; gap: 8px; }
-    #term-output { flex: 1; overflow-y: auto; padding: 10px 12px; background: #09090b; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem; line-height: 1.45; color: #d4d4d8; white-space: pre-wrap; word-break: break-all; }
-    .term-cmd-echo { color: #38bdf8; font-weight: 700; margin-top: 8px; }
+    #term-screen { flex: 1; overflow-y: auto; padding: 10px 12px 18px; background: #070709; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; line-height: 1.48; color: #e4e4e7; cursor: text; }
+    #term-output { white-space: pre-wrap; word-break: break-all; }
+    .term-prompt-line { display: flex; align-items: baseline; flex-wrap: nowrap; gap: 6px; margin-top: 4px; }
+    .term-ps1 { color: #4ade80; font-weight: 700; white-space: nowrap; flex-shrink: 0; }
+    .term-ps1-dir { color: #38bdf8; font-weight: 700; }
+    .term-cmd-echo { margin-top: 6px; word-break: break-all; }
     .term-err { color: #f87171; }
-    .term-input-row { display: flex; align-items: center; gap: 6px; padding: 8px 10px; background: #141416; border-top: 1px solid #27272a; }
-    #term-cmd-input { flex: 1; background: #0d0d0e; color: #f4f4f5; border: 1px solid #3f3f46; border-radius: 8px; padding: 8px 10px; font-family: monospace; font-size: 0.84rem; outline: none; }
-    #term-cmd-input:focus { border-color: #38bdf8; }
-    #term-run-btn { background: #27272a; color: #f4f4f5; border: 1px solid #3f3f46; border-radius: 8px; padding: 8px 12px; font-size: 0.8rem; font-weight: 600; cursor: pointer; }
+    #term-cmd-input { flex: 1; min-width: 60px; background: transparent; color: #ffffff; border: none; padding: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; outline: none; caret-color: #4ade80; }
+    .term-keys-bar { display: flex; align-items: center; gap: 6px; padding: 6px 10px; background: #111114; border-top: 1px solid #27272a; overflow-x: auto; flex-shrink: 0; }
+    .term-key-btn { background: #1c1c21; color: #d4d4d8; border: 1px solid #2e2e36; border-radius: 6px; padding: 5px 10px; font-family: monospace; font-size: 0.76rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+    .term-key-btn:active { background: #2e2e36; color: #fff; }
   </style>
 </head>
 <body>
@@ -741,16 +744,23 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <pre id="ws-file-content" class="ws-file-pre"></pre>
       </div>
 
-      <!-- Tab 2: Built-in Bash Terminal -->
+      <!-- Tab 2: Built-in Bash Terminal (Termux / CMD style) -->
       <div id="ws-tab-term">
-        <div class="term-cwd-bar">
-          <span id="term-cwd-text" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">~</span>
-          <button onclick="document.getElementById('term-output').innerHTML=''" style="background:none;border:1px solid #3f3f46;color:#a1a1aa;border-radius:6px;padding:2px 7px;font-size:0.7rem;cursor:pointer;">Xóa</button>
+        <div id="term-screen" onclick="document.getElementById('term-cmd-input').focus()">
+          <div id="term-output"></div>
+          <div class="term-prompt-line">
+            <span class="term-ps1">agy:<span id="term-ps1-dir" class="term-ps1-dir">~</span> $</span>
+            <input id="term-cmd-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" onkeydown="handleTermKey(event)">
+          </div>
         </div>
-        <div id="term-output">Antigravity Free Shell sẵn sàng. Gõ lệnh bên dưới (hỗ trợ bash, python, git, pkg, ssh, rish)...</div>
-        <div class="term-input-row">
-          <input id="term-cmd-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Nhập lệnh bash (vd: ls -la, pkg list, rish -c id)..." onkeydown="if(event.key==='Enter')runTermCmd()">
-          <button id="term-run-btn" type="button" onclick="runTermCmd()">Chạy</button>
+        <div class="term-keys-bar">
+          <button type="button" class="term-key-btn" onclick="termHistNav(-1)">↑</button>
+          <button type="button" class="term-key-btn" onclick="termHistNav(1)">↓</button>
+          <button type="button" class="term-key-btn" onclick="runTermQuick('cd ~')">~</button>
+          <button type="button" class="term-key-btn" onclick="runTermQuick('cd /sdcard')">/sdcard</button>
+          <button type="button" class="term-key-btn" onclick="runTermQuick('ls -la')">ls -la</button>
+          <button type="button" class="term-key-btn" onclick="runTermQuick('clear')">clear</button>
+          <button type="button" class="term-key-btn" style="margin-left:auto;background:#27272a;color:#38bdf8;" onclick="runTermCmd()">↵ Enter</button>
         </div>
       </div>
     </div>
@@ -1258,7 +1268,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
         document.getElementById('ws-tasks-cnt').textContent = tasks.length;
         if (d.cwd) {
           document.getElementById('ws-term-cwd-preview').textContent = d.cwd;
-          document.getElementById('term-cwd-text').textContent = d.cwd;
+          updateTermPrompt(d.cwd);
         }
         const fList = document.getElementById('ws-files-list');
         fList.innerHTML = files.length ? files.map(fp => {
@@ -1324,17 +1334,61 @@ HTML_PAGE = r"""<!DOCTYPE html>
         loadWorkspaceOverview();
       } catch (e) {}
     }
+    const _termHistory = [];
+    let _termHistIdx = 0;
+    let _termCwdRaw = '/data/user/0/com.agy/files';
+
+    function formatShortPath(p) {
+      if (!p) return '~';
+      const home = '/data/user/0/com.agy/files';
+      if (p === home) return '~';
+      if (p.startsWith(home + '/')) return '~/' + p.slice(home.length + 1);
+      return p;
+    }
+    function updateTermPrompt(cwd) {
+      if (cwd) _termCwdRaw = cwd;
+      const el = document.getElementById('term-ps1-dir');
+      if (el) el.textContent = formatShortPath(_termCwdRaw);
+      const pv = document.getElementById('ws-term-cwd-preview');
+      if (pv) pv.textContent = _termCwdRaw;
+    }
+    function handleTermKey(e) {
+      if (e.key === 'Enter') { e.preventDefault(); runTermCmd(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); termHistNav(-1); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); termHistNav(1); }
+    }
+    function termHistNav(dir) {
+      const inp = document.getElementById('term-cmd-input');
+      if (!inp || !_termHistory.length) return;
+      _termHistIdx = Math.max(0, Math.min(_termHistory.length, _termHistIdx + dir));
+      inp.value = _termHistIdx < _termHistory.length ? _termHistory[_termHistIdx] : '';
+      inp.focus();
+    }
+    function runTermQuick(cmd) {
+      const inp = document.getElementById('term-cmd-input');
+      if (!inp) return;
+      inp.value = cmd;
+      runTermCmd();
+    }
     async function runTermCmd() {
       const inp = document.getElementById('term-cmd-input');
       const out = document.getElementById('term-output');
-      const btn = document.getElementById('term-run-btn');
+      const scr = document.getElementById('term-screen');
       if (!inp || !out) return;
       const cmd = inp.value.trim();
-      if (!cmd) return;
       inp.value = '';
-      out.innerHTML += `<div class="term-cmd-echo">$ ${escapeHtml(cmd)}</div>`;
-      out.scrollTop = out.scrollHeight;
-      if (btn) { btn.disabled = true; btn.textContent = '...'; }
+      if (!cmd) return;
+      _termHistory.push(cmd);
+      _termHistIdx = _termHistory.length;
+      if (cmd === 'clear' || cmd === 'cls') {
+        out.innerHTML = '';
+        inp.focus();
+        return;
+      }
+      const promptSnap = formatShortPath(_termCwdRaw);
+      out.innerHTML += `<div class="term-cmd-echo"><span class="term-ps1">agy:<span class="term-ps1-dir">${escapeHtml(promptSnap)}</span> $</span> ${escapeHtml(cmd)}</div>`;
+      if (scr) scr.scrollTop = scr.scrollHeight;
+      inp.disabled = true;
       try {
         const res = await fetch('/api/terminal/exec', {
           method: 'POST',
@@ -1342,10 +1396,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
           body: JSON.stringify({ command: cmd })
         });
         const d = await res.json();
-        if (d.cwd) {
-          document.getElementById('term-cwd-text').textContent = d.cwd;
-          document.getElementById('ws-term-cwd-preview').textContent = d.cwd;
-        }
+        if (d.cwd) updateTermPrompt(d.cwd);
         if (d.stdout) out.innerHTML += `<div>${escapeHtml(d.stdout)}</div>`;
         if (d.stderr) out.innerHTML += `<div class="term-err">${escapeHtml(d.stderr)}</div>`;
         if (!d.stdout && !d.stderr && d.exit_code !== 0) {
@@ -1354,8 +1405,8 @@ HTML_PAGE = r"""<!DOCTYPE html>
       } catch (e) {
         out.innerHTML += `<div class="term-err">Lỗi kết nối: ${escapeHtml(e)}</div>`;
       } finally {
-        if (btn) { btn.disabled = false; btn.textContent = 'Chạy'; }
-        out.scrollTop = out.scrollHeight;
+        inp.disabled = false;
+        if (scr) scr.scrollTop = scr.scrollHeight;
         inp.focus();
       }
     }
