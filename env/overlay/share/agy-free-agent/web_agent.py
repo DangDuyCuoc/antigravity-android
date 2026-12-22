@@ -701,13 +701,11 @@ HTML_PAGE = r"""<!DOCTYPE html>
   <div class="composer-wrap">
     <div id="plus-menu">
       <button type="button" class="plus-menu-item" onclick="document.getElementById('image-input').click();setTimeout(()=>togglePlusMenu(false),60)">🖼 Ảnh</button>
-      <button type="button" class="plus-menu-item" onclick="document.getElementById('camera-input').click();setTimeout(()=>togglePlusMenu(false),60)">📷 Camera</button>
       <button type="button" class="plus-menu-item" onclick="document.getElementById('file-input').click();setTimeout(()=>togglePlusMenu(false),60)">📎 Tệp</button>
     </div>
 
     <div id="input-form">
       <input type="file" id="image-input" accept="image/*" multiple style="display:none;" onchange="handleFile(event)">
-      <input type="file" id="camera-input" accept="image/*" capture="environment" style="display:none;" onchange="handleFile(event)">
       <input type="file" id="file-input" accept="*/*" multiple style="display:none;" onchange="handleFile(event)">
       <textarea id="user-input" rows="1" placeholder="Ask anything, @ to mention, / for actions"></textarea>
       <div class="composer-toolbar">
