@@ -768,11 +768,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       </div>
       <input id="m-search" type="text" autocomplete="off" oninput="filterModelList()" placeholder="🔍 Tìm model..." style="display:none;width:100%;box-sizing:border-box;margin:4px 0 4px;background:#0d0d0e;color:#f4f4f5;border:1px solid #3f3f46;border-radius:8px;padding:7px 9px;font-size:0.8rem;">
       <div id="m-load-status" style="font-size:0.73rem;color:#a1a1aa;display:none;margin-bottom:4px;"></div>
-      <div id="m-list" class="models-list" style="max-height:260px;"></div>
-
-      <div class="modal-actions" style="margin-top:10px;">
-        <button class="reset-btn" onclick="confirmResetQuota()">🔄 Đặt lại bộ đếm</button>
-      </div>
+      <div id="m-list" class="models-list" style="max-height:280px;"></div>
     </div>
   </div>
 
@@ -1635,11 +1631,6 @@ HTML_PAGE = r"""<!DOCTYPE html>
     function closeQuotaModal(e, force=false) {
       if (force || e.target.id === 'quota-modal') {
         document.getElementById('quota-modal').style.display = 'none';
-      }
-    }
-    function confirmResetQuota() {
-      if (confirm('Bạn có chắc muốn đặt lại bộ đếm ước lượng này về 0?')) {
-        fetch('/api/reset_quota', { method: 'POST' }).then(r => r.json()).then(updateQuotaUI).catch(()=>{});
       }
     }
 
@@ -2701,6 +2692,14 @@ class ChatRunManager:
                     "session_id": session["id"],
                     "title": session["title"]
                 })
+                if not result.get("cancelled"):
+                    _ntitle = "⚡ " + (session.get("title") or "AI Free đã xong việc")[:48]
+                    _nbody = (result.get("reply") or "Đã hoàn thành tác vụ.").strip()
+                    threading.Thread(
+                        target=core.send_android_notification,
+                        args=(_ntitle, _nbody),
+                        daemon=True
+                    ).start()
             except Exception as ex:
                 run_obj["final_summary"] = {
                     "done": True,
