@@ -651,13 +651,6 @@ HTML_PAGE = r"""<!DOCTYPE html>
     </div>
   </header>
 
-  <!-- Smart Handoff Banner -->
-  <div id="agy-handoff-banner">
-    <div class="handoff-banner-text">⚡ Tiếp sức: <strong id="handoff-banner-title">...</strong></div>
-    <button type="button" class="handoff-banner-btn" onclick="runAgyHandoff('latest', true)">Làm tiếp</button>
-    <button type="button" class="handoff-banner-close" onclick="document.getElementById('agy-handoff-banner').style.display='none'">✕</button>
-  </div>
-
   <!-- Antigravity Handoff Modal -->
   <div id="handoff-modal" style="display:none;position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,0.75);backdrop-filter:blur(4px);align-items:center;justify-content:center;padding:16px;" onclick="if(event.target===this)closeHandoffModal()">
     <div style="background:#141416;border:1px solid #27272a;border-radius:16px;max-width:460px;width:100%;max-height:82vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,0.7);">
@@ -1066,12 +1059,6 @@ HTML_PAGE = r"""<!DOCTYPE html>
               </div>`;
             }).join('');
           }
-        }
-        const banner = document.getElementById('agy-handoff-banner');
-        const bTitle = document.getElementById('handoff-banner-title');
-        if (banner && bTitle && items.length && !banner.dataset.dismissed) {
-          bTitle.textContent = items[0].title || items[0].id;
-          banner.style.display = 'flex';
         }
       } catch (e) {}
     }
