@@ -1,0 +1,66 @@
+# Antigravity Android — DangDuyCuoc Edition (`v2.4.3`)
+
+> **Hướng dẫn nhanh cho AI & Developer:** Đọc kỹ file này trước khi chỉnh sửa, nâng cấp hoặc merge code từ upstream (`werdio325-png/antigravity-android`).
+
+---
+
+## 1. Tổng quan bản Fork
+- **Repo cá nhân:** `DangDuyCuoc/antigravity-android` (fork từ `werdio325-png/antigravity-android`, base `v2.4.1`).
+- **Phiên bản hiện tại:** `v2.4.3` (`versionCode=19`, `package="com.agy"`, port `45157`, Gateway port `45160`).
+- **Mục tiêu:** Giữ toàn bộ sức mạnh Linux ARM64 cục bộ (`pkg`, Python, Node, Git, Shizuku `rish`, `agy-daemon`, truy cập `/sdcard` & mạng LAN) của `com.agy`, đồng thời tích hợp toàn bộ bản fix ổn định và các tính năng tiện ích từ app **Google Antigravity Mobile chính chủ**.
+
+---
+
+## 2. Danh sách các tối ưu & tính năng đã tích hợp
+
+### A. Hệ thống thông báo chuẩn app chính chủ (0 độ trễ, không cần Shizuku)
+1. **Native Gateway Notification (`app/src/main/java/com/agy/gateway/handlers/NotificationHandler.java`):**
+   - Tách thêm 2 kênh ưu tiên cao giống app chính chủ:
+     - `agy_finished` (**Finished runs**, `IMPORTANCE_HIGH`)
+     - `agy_needs_you` (**Needs you**, `IMPORTANCE_HIGH`)
+   - Hỗ trợ `Notification.BigTextStyle` (kéo xuống đọc toàn bộ nội dung dài).
+   - Gắn `PendingIntent` (`setContentIntent` với `FLAG_IMMUTABLE` tương thích API 28: `0x04000000`) → bấm thông báo mở thẳng app lên foreground.
+   - Dùng ID cố định theo `tag.hashCode()` (nếu payload không truyền `id`) → gửi cùng `--tag` tự ghi đè gọn gàng, `cancel` theo `tag` xóa chính xác 100%.
+2. **CLI `agy-notify` & `notify-done` (`env/overlay/bin/agy-notify`, `env/overlay/bin/notify-done`):**
+   - Gửi trực tiếp qua Native Gateway `http://127.0.0.1:45160/gateway` trước (tức thì, không cần Shizuku).
+   - Tự ghi trạng thái vào `$HOME/web/task_status.json` để đồng bộ với `auto_recovery.js`.
+   - Hỗ trợ `--channel` (tự suy diễn `agy_finished` / `agy_needs_you` theo `--tag`).
+   - Fallback sang `rish` có `timeout 1.5s` chống treo khi Shizuku chưa chạy.
+3. **Lifecycle Hooks trên máy người dùng (`~/.gemini/config/hooks.json`):**
+   - `Stop` Hook (`on_stop_notify.py`): chỉ bắn thông báo **SAU KHI** AI viết xong 100% câu trả lời → bấm vào đọc ngay, 0 giây trễ.
+   - `PreToolUse` Hook (`ask_question` → `on_need_input.py`, `run_command` → `on_safety_gate.py` chặn lệnh phá hoại).
+
+### B. Chia sẻ đa phương tiện & Bôi đen hỏi ngay
+- **`app/src/main/java/com/agy/ui/launcher/ShareReceiverActivity.java`** + **`PendingShareStore.java`** + **`MainActivity.java`** + **`AndroidManifest.xml`**:
+  - Hỗ trợ `ACTION_SEND` & `ACTION_SEND_MULTIPLE` với `mimeType="*/*"` (chia sẻ văn bản, link, 1 hoặc nhiều ảnh/PDF/file từ Zalo, Thư viện ảnh, File Manager).
+  - Tự copy file chia sẻ vào `/sdcard/Download/Antigravity_Shared/<timestamp>_<filename>` (giới hạn an toàn 100 MB/file) rồi truyền đường dẫn vào `PendingShareStore`.
+  - Hỗ trợ `ACTION_PROCESS_TEXT` (`text/plain`): bôi đen chữ ở bất kỳ app nào → chọn **Ask Antigravity**.
+- **`web/src/patches/shared_intent/index.js`**:
+  - Nhận chuỗi qua `window.__AG_RECEIVE_SHARED_TEXT__(text)` từ `MainActivity` và tự điền vào khung nhập chat (tương thích cả `textarea` lẫn `contenteditable`).
+
+### C. Quick Settings Tile (Mở nhanh từ thanh trạng thái)
+- **`app/src/main/java/com/agy/ui/launcher/NewRunTileService.java`** (API 24+ `TileService`):
+  - Thêm ô **Antigravity** trong bảng Cài đặt nhanh Android để mở app 1 chạm.
+
+### D. Chống kẹt trạng thái `Working` khi chạy nền (`AutoRecovery`)
+- **`web/src/patches/auto_recovery/index.js`** (đăng ký trong `web/src.manifest` & `web/index.html`):
+  - Theo dõi `MutationObserver` + `task_status.json` + sự kiện `visibilitychange` / `agy:host-resume`.
+  - Tự động reload WebView nếu phát hiện stream bị Android đóng băng sau khi chạy nền (>12s) hoặc backend đã báo xong mà UI vẫn kẹt `Working` (tuyệt đối bỏ qua nếu người dùng đang gõ chữ).
+
+---
+
+## 3. Lưu ý QUAN TRỌNG cho AI khi sửa code & build bản mới
+
+1. **Nguồn phiên bản duy nhất (`Single Source of Truth`):**
+   - `config/app.env` (`APP_VERSION_NAME`, `APP_VERSION_CODE`) được `modules/builder/01_gen_config.py` đọc khi build. Luôn bump đồng bộ cả `config/app.env` và `app/src/main/AndroidManifest.xml`.
+2. **Ràng buộc biên dịch Java (Android API 28 thuần):**
+   - Dự án build bằng `aapt` + `javac` + `r8` với `tools/android.jar` **API 28** (`targetSdkVersion=28` bắt buộc để tránh giới hạn W^X trên Android 10+).
+   - **KHÔNG** import thư viện AndroidX hay gọi trực tiếp hằng số/API mới hơn API 28 (nếu cần flag mới như `PendingIntent.FLAG_IMMUTABLE`, dùng hằng số nguyên kèm check `Build.VERSION.SDK_INT`).
+3. **Cách thêm/sửa Web Patches:**
+   - `web/build.sh` sẽ `rm -rf web/generated` và build lại từ đầu. Mọi patch JS **BẮT BUỘC** phải đặt trong `web/src/patches/...`, khai báo trong `web/src.manifest` và nhúng thẻ `<script>` trong `web/index.html`.
+4. **Build CI & Giữ chữ ký cài đè (Keystore):**
+   - Workflow `.github/workflows/build-and-release.yml` tự build khi push lên `main` / `dev` / tag `v*` hoặc chạy tay `workflow_dispatch`.
+   - Keystore `tools/debug.keystore` được giữ cố định (ưu tiên `secrets.AGY_KEYSTORE_B64`, fallback `actions/cache@v4` key `agy-persistent-keystore-cuoi-v1`) để bản build mới luôn **cài đè trực tiếp không mất dữ liệu**.
+   - Khi chỉ sửa tài liệu (`*.md`), thêm `[skip ci]` vào commit message để tránh build APK không cần thiết.
+5. **Tối ưu tốc độ sửa code từ điện thoại:**
+   - Repo nặng ~177 MB (do chứa `modules/core/pristine/language_server.tar.gz`). Khi chỉ sửa vài file nhỏ, có thể dùng GitHub Git Data API để commit trực tiếp mà không cần clone toàn bộ repo.

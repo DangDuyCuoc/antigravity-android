@@ -1,3 +1,8 @@
+> **📌 DangDuyCuoc Custom Fork (`v2.4.3`):** Bản tùy biến tích hợp Auto-Recovery, Native Gateway Notification (`Finished runs` / `Needs you`), Chia sẻ Ảnh/File/Văn bản (`ACTION_SEND`, `SEND_MULTIPLE`, `PROCESS_TEXT`), và Quick Settings Tile.  
+> 👉 **AI & Developer xem tài liệu kỹ thuật chi tiết tại: [`CUOI_EDITION.md`](./CUOI_EDITION.md)**
+
+---
+
 <div align="center">
 
   <p>
