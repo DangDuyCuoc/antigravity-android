@@ -19,8 +19,29 @@ import signal
 import datetime
 import threading
 import subprocess
+import ssl
 import urllib.request
 import urllib.error
+
+# Tự động cấu hình CA certificate bundle khi chạy trong Antigravity Android
+def _configure_ssl_certs():
+    candidates = [
+        os.environ.get("SSL_CERT_FILE", ""),
+        os.path.join(os.environ.get("PREFIX", ""), "etc", "tls", "cert.pem"),
+        os.path.join(os.environ.get("HOME", os.path.expanduser("~")), "runtime", "certs", "ca-certificates.crt"),
+        "/data/user/0/com.agy/files/usr/etc/tls/cert.pem",
+        "/data/user/0/com.agy/files/runtime/certs/ca-certificates.crt",
+    ]
+    for ca in candidates:
+        if ca and os.path.isfile(ca):
+            os.environ["SSL_CERT_FILE"] = ca
+            os.environ["REQUESTS_CA_BUNDLE"] = ca
+            def _ctx_factory(_ca=ca):
+                return ssl.create_default_context(cafile=_ca)
+            ssl._create_default_https_context = _ctx_factory
+            break
+
+_configure_ssl_certs()
 
 # ----------------- PATHS & CONFIG -----------------
 _SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))

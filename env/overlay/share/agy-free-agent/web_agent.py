@@ -585,10 +585,10 @@ HTML_PAGE = r"""<!DOCTYPE html>
   <header>
     <div class="header-left">
       <button class="menu-btn" onclick="toggleSidebar(true)" aria-label="Mở danh sách chat">☰</button>
-      <div class="title">⚡ AI Agent</div>
+      <div class="title" style="white-space:nowrap;">⚡ AI</div>
     </div>
-    <div class="header-actions">
-      <button id="handoff-btn" class="notif-btn" onclick="openHandoffModal()" title="Tiếp sức công việc từ Antigravity khi hết quota" style="width:auto;padding:0 10px;border-radius:16px;font-size:12px;font-weight:600;background:rgba(56,189,248,0.16);border:1px solid rgba(56,189,248,0.4);color:#38bdf8;">⚡ Tiếp sức</button>
+    <div class="header-actions" style="gap:6px;">
+      <button id="handoff-btn" class="notif-btn" onclick="openHandoffModal()" title="Tiếp sức công việc từ Antigravity khi hết quota" style="width:auto;height:30px;padding:0 9px;border-radius:15px;font-size:11px;font-weight:700;white-space:nowrap;flex-shrink:0;background:rgba(56,189,248,0.16);border:1px solid rgba(56,189,248,0.45);color:#38bdf8;">⚡ AGY</button>
       <button id="notif-btn" class="notif-btn" onclick="toggleNotifPermission()" title="Bật/Tắt chuông và thông báo khi xong việc">🔔</button>
       <div class="quota-badge" onclick="openQuotaModal()" title="Chọn API Key & Xem chi tiết Quota">
         <svg class="ring-svg" viewBox="0 0 32 32">
