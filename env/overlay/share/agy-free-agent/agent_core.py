@@ -40,6 +40,13 @@ def _configure_ssl_certs():
                 return ssl.create_default_context(cafile=_ca)
             ssl._create_default_https_context = _ctx_factory
             break
+    for cnf in (
+        os.path.join(os.environ.get("PREFIX", ""), "etc", "tls", "openssl.cnf"),
+        "/data/user/0/com.agy/files/usr/etc/tls/openssl.cnf",
+    ):
+        if cnf and os.path.isfile(cnf):
+            os.environ["OPENSSL_CONF"] = cnf
+            break
 
 _configure_ssl_certs()
 
