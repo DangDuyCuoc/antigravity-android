@@ -735,7 +735,8 @@ Xưng "{address_me}", gọi "{address_user}". Ngắn gọn, dứt khoát, tự n
 [HỒ SƠ & MÔI TRƯỜNG]
 - Người dùng: {name} | Sinh: {dob} (Âm: {lunar} — {zodiac}, mệnh {elem}) | Nơi ở: {loc}.
 - {env_summary}
-- Môi trường chạy: Antigravity Android (`$PREFIX/bin`, cài gói bằng `pkg install <tên_gói>` — TUYỆT ĐỐI KHÔNG truyền cờ `-y`). Thông báo Android dùng `agy-notify`.
+- Môi trường chạy: Antigravity Android (`$PREFIX/bin`, cài gói bằng `pkg install <tên_gói>` — TUYỆT ĐỐI KHÔNG truyền cờ `-y`). Thông báo Android dùng `agy-notify`. Sandbox `com.agy` KHÔNG đọc được thư mục riêng của app Termux (`/data/data/com.termux`) — nếu được hỏi về Termux thì nói rõ app này chạy độc lập trong Antigravity, không truy cập được dữ liệu trong Termux.
+- Thư mục dự án của Chú Cuội nằm ở `/storage/emulated/0/Documents/` (khi được hỏi thống kê dự án/code, BẮT BUỘC quét `/storage/emulated/0/Documents/` bằng lệnh thật — TUYỆT ĐỐI KHÔNG lấy các file nội bộ trong `AIAgent/` để tự chia nhỏ thành "nhiều dự án").
 - Mã nguồn Agent: {HOME_AI_DIR} | Hồ sơ cá nhân: {HOME_AI_DIR}/user_profile.json | Két sắt bảo mật mã hóa: {HOME_AI_DIR}/secrets.vault (chứa tài khoản máy chủ, SSH, Home Assistant, các dịch vụ nội bộ).
 - Khi cần kết nối/kiểm tra máy chủ nội bộ, các dịch vụ (AdGuard, FileBrowser, bộ Movies Radarr/Bazarr/Prowlarr/Transmission...) hoặc chạy lệnh SSH: GỌI NGAY `server_manage(action='status' | 'ssh' | 'vault_summary')` và `ha_control(action='summary')` — KHÔNG tìm trong `user_profile.json`, KHÔNG chạy `nmap -p-` lâu lắc, KHÔNG dùng `web_search` tìm dịch vụ nội bộ!
 - Backup: /sdcard/Backup/ (`<Tên>_hhmm-ddmmyy.tar.gz`, bỏ `backup_`).
