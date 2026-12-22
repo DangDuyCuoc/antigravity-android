@@ -375,247 +375,292 @@ HTML_PAGE = r"""<!DOCTYPE html>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>AI Agent</title>
   <link rel="manifest" href="/manifest.json">
-  <meta name="theme-color" content="#0f172a">
+  <meta name="theme-color" content="#0d0d0e">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Termux AI">
+  <meta name="apple-mobile-web-app-title" content="Antigravity Free">
   <link rel="apple-touch-icon" href="/icon-192.png">
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    body { background-color: #0f172a; color: #f8fafc; display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif; }
+    body { background-color: #0d0d0e; color: #e4e4e7; display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
 
-    header { background-color: #1e293b; padding: 10px 14px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #334155; box-shadow: 0 2px 4px rgba(0,0,0,0.2); z-index: 10; }
-    .header-left { display: flex; align-items: center; gap: 8px; }
-    .menu-btn { background: none; border: none; color: #38bdf8; font-size: 1.35rem; cursor: pointer; padding: 2px 6px; display: flex; align-items: center; border-radius: 6px; }
-    .menu-btn:active { background: #334155; }
-    header .title { font-size: 1.02rem; font-weight: 700; color: #38bdf8; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+    /* Top Header — Antigravity exact layout */
+    header { background-color: #0d0d0e; padding: 10px 14px; height: 50px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,0.06); z-index: 10; flex-shrink: 0; }
+    .header-left { display: flex; align-items: center; gap: 10px; }
+    .menu-btn { background: none; border: none; color: #e4e4e7; cursor: pointer; padding: 4px; display: flex; align-items: center; gap: 8px; border-radius: 8px; }
+    .menu-btn:active { background: rgba(255,255,255,0.08); }
+    .agy-logo-svg { width: 22px; height: 22px; display: block; }
+    .free-pill-tag { font-size: 0.7rem; font-weight: 600; color: #a1a1aa; background: #18181b; border: 1px solid #27272a; padding: 2px 7px; border-radius: 10px; letter-spacing: 0.2px; }
 
-    .header-actions { display: flex; align-items: center; gap: 8px; }
-    .notif-btn { background: none; border: none; font-size: 1.15rem; cursor: pointer; padding: 2px 4px; border-radius: 6px; color: #64748b; display: flex; align-items: center; justify-content: center; transition: color 0.2s, transform 0.2s; }
-    .notif-btn.active { color: #38bdf8; }
-    .notif-btn:active { background: #334155; transform: scale(0.92); }
-    .clear-btn { background: #334155; color: #94a3b8; border: none; padding: 5px 10px; border-radius: 8px; font-size: 0.78rem; cursor: pointer; }
-    .clear-btn:active { background: #475569; }
+    .header-actions { display: flex; align-items: center; gap: 6px; }
+    .icon-btn { background: none; border: none; color: #a1a1aa; width: 34px; height: 34px; border-radius: 8px; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: background 0.15s, color 0.15s; }
+    .icon-btn:active { background: rgba(255,255,255,0.08); color: #f4f4f5; }
+    .icon-btn svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .notif-btn { background: none; border: none; font-size: 1rem; cursor: pointer; width: 34px; height: 34px; border-radius: 8px; color: #71717a; display: flex; align-items: center; justify-content: center; transition: color 0.15s, background 0.15s; }
+    .notif-btn.active { color: #e4e4e7; }
+    .notif-btn:active { background: rgba(255,255,255,0.08); }
+    .clear-btn { display: none; }
 
-    /* Circular Progress Ring */
-    .quota-badge { display: flex; align-items: center; gap: 6px; background: #0f172a; padding: 4px 8px; border-radius: 20px; border: 1px solid #334155; cursor: pointer; user-select: none; }
-    .quota-badge:active { background: #1e293b; }
-    .ring-svg { width: 28px; height: 28px; transform: rotate(-90deg); }
-    .ring-bg { fill: none; stroke: #334155; stroke-width: 3; }
-    .ring-val { fill: none; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 81.68; stroke-dashoffset: 0; transition: stroke-dashoffset 0.4s ease, stroke 0.4s ease; }
-    .model-name { font-size: 0.72rem; color: #cbd5e1; font-weight: 600; max-width: 82px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    /* Auto Handoff Banner */
+    #agy-handoff-banner { display: none; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 12px; background: #141417; border-bottom: 1px solid rgba(255,255,255,0.07); font-size: 0.78rem; color: #a1a1aa; flex-shrink: 0; }
+    .handoff-banner-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .handoff-banner-text strong { color: #e4e4e7; font-weight: 600; }
+    .handoff-banner-btn { background: #27272a; color: #f4f4f5; border: 1px solid #3f3f46; border-radius: 8px; padding: 4px 10px; font-size: 0.74rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+    .handoff-banner-btn:active { background: #3f3f46; }
+    .handoff-banner-close { background: none; border: none; color: #71717a; font-size: 0.9rem; padding: 2px 5px; cursor: pointer; }
 
-    /* Sliding Sidebar Drawer */
-    .sidebar-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 1000; backdrop-filter: blur(2px); }
+    /* Circular Progress Ring (inside bottom model selector) */
+    .quota-badge { display: inline-flex; align-items: center; gap: 6px; background: transparent; padding: 4px 8px; border-radius: 10px; border: 1px solid transparent; cursor: pointer; user-select: none; max-width: 190px; transition: background 0.15s; }
+    .quota-badge:active { background: rgba(255,255,255,0.08); }
+    .ring-svg { width: 16px; height: 16px; transform: rotate(-90deg); flex-shrink: 0; }
+    .ring-bg { fill: none; stroke: #27272a; stroke-width: 3.5; }
+    .ring-val { fill: none; stroke-width: 3.5; stroke-linecap: round; stroke-dasharray: 81.68; stroke-dashoffset: 0; transition: stroke-dashoffset 0.4s ease, stroke 0.4s ease; }
+    .model-name { font-size: 0.82rem; color: #a1a1aa; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .model-caret { color: #71717a; font-size: 0.7rem; flex-shrink: 0; }
+
+    /* Sliding Sidebar Drawer — Antigravity Conversations style */
+    .sidebar-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.65); z-index: 1000; backdrop-filter: blur(2px); }
     .sidebar-overlay.open { display: block; }
-    .sidebar { position: fixed; top: 0; bottom: 0; left: 0; width: 290px; max-width: 85vw; background: #0f172a; border-right: 1px solid #334155; z-index: 1001; transform: translateX(-100%); transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1); display: flex; flex-direction: column; box-shadow: 4px 0 20px rgba(0,0,0,0.5); }
+    .sidebar { position: fixed; top: 0; bottom: 0; left: 0; width: 300px; max-width: 86vw; background: #0d0d0e; border-right: 1px solid #27272a; z-index: 1001; transform: translateX(-100%); transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1); display: flex; flex-direction: column; }
     .sidebar.open { transform: translateX(0); }
-    .sidebar-header { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid #334155; background: #1e293b; }
-    .sidebar-title { font-weight: 700; color: #38bdf8; font-size: 0.95rem; display: flex; align-items: center; gap: 6px; }
-    .sidebar-close { background: none; border: none; color: #94a3b8; font-size: 1.25rem; cursor: pointer; padding: 4px; border-radius: 6px; }
-    .sidebar-close:active { color: #f8fafc; }
-    .new-chat-btn { width: 100%; background: #2563eb; color: #fff; border: none; padding: 10px 14px; border-radius: 10px; font-size: 0.88rem; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; box-shadow: 0 2px 6px rgba(37,99,235,0.3); }
-    .new-chat-btn:active { background: #1d4ed8; }
-    .sessions-list { flex: 1; overflow-y: auto; padding: 4px 10px 14px; display: flex; flex-direction: column; gap: 6px; }
-    .session-item { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border-radius: 10px; background: #1e293b; border: 1px solid transparent; cursor: pointer; transition: background 0.2s, border-color 0.2s; -webkit-user-select: none; user-select: none; }
-    .session-item:active { background: #334155; }
-    .session-item.active { background: #1e3a5f; border-color: #38bdf8; }
+    .sidebar-header { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border-bottom: 1px solid rgba(255,255,255,0.06); }
+    .sidebar-title { font-weight: 600; color: #e4e4e7; font-size: 0.9rem; display: flex; align-items: center; gap: 8px; }
+    .sidebar-close { background: none; border: none; color: #71717a; font-size: 1.15rem; cursor: pointer; padding: 4px 6px; border-radius: 6px; }
+    .sidebar-close:active { color: #f4f4f5; background: #18181b; }
+    .sidebar-sec-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 6px; font-size: 0.75rem; font-weight: 600; color: #71717a; letter-spacing: 0.2px; }
+    .sidebar-plus-btn { background: none; border: none; color: #a1a1aa; font-size: 1.1rem; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
+    .sidebar-plus-btn:active { background: #18181b; color: #f4f4f5; }
+    .new-chat-btn { display: none; }
+    .sessions-list { flex: 1; overflow-y: auto; padding: 2px 8px 16px; display: flex; flex-direction: column; gap: 2px; }
+    .agy-sidebar-list { padding: 2px 8px 6px; display: flex; flex-direction: column; gap: 2px; max-height: 36vh; overflow-y: auto; border-bottom: 1px solid rgba(255,255,255,0.06); }
+    .session-item { display: flex; align-items: center; justify-content: space-between; padding: 9px 10px; border-radius: 8px; background: transparent; border: 1px solid transparent; cursor: pointer; transition: background 0.15s; -webkit-user-select: none; user-select: none; }
+    .session-item:active { background: #18181b; }
+    .session-item.active { background: #18181b; }
     .session-info { flex: 1; min-width: 0; padding-right: 6px; }
-    .session-title { font-size: 0.86rem; color: #f8fafc; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .session-item.active .session-title { color: #38bdf8; font-weight: 600; }
-    .session-meta { font-size: 0.7rem; color: #94a3b8; margin-top: 2px; }
+    .session-title { font-size: 0.86rem; color: #d4d4d8; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .session-item.active .session-title { color: #ffffff; font-weight: 500; }
+    .session-meta { font-size: 0.7rem; color: #71717a; margin-top: 2px; }
     .session-actions-btns { display: flex; align-items: center; gap: 2px; }
-    .session-action-btn { background: none; border: none; font-size: 0.82rem; padding: 4px 5px; cursor: pointer; border-radius: 6px; opacity: 0.75; transition: opacity 0.15s; }
-    .session-action-btn:hover, .session-action-btn:active { opacity: 1; }
-    .session-action-btn.edit-btn:hover, .session-action-btn.edit-btn:active { color: #38bdf8; background: rgba(56,189,248,0.15); }
-    .session-action-btn.del-btn:hover, .session-action-btn.del-btn:active { color: #f87171; background: rgba(248,113,113,0.15); }
+    .session-action-btn { background: none; border: none; font-size: 0.8rem; padding: 4px 5px; cursor: pointer; border-radius: 6px; opacity: 0.65; color: #a1a1aa; }
+    .session-action-btn:active { opacity: 1; background: #27272a; }
 
-    #chat-box { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
-    .msg { max-width: 92%; padding: 10px 14px; border-radius: 16px; font-size: 0.92rem; line-height: 1.48; word-wrap: break-word; }
-    .msg.user { align-self: flex-end; background-color: #2563eb; color: #fff; border-bottom-right-radius: 4px; box-shadow: 0 2px 4px rgba(37,99,235,0.25); max-width: 86%; }
-    .msg.bot { align-self: flex-start; background-color: #1e293b; color: #f8fafc; border-bottom-left-radius: 4px; border: 1px solid #334155; box-shadow: 0 2px 4px rgba(0,0,0,0.15); width: 95%; }
+    /* Chat Area — Antigravity clean flat layout */
+    #chat-box { flex: 1; overflow-y: auto; padding: 14px 14px 10px; display: flex; flex-direction: column; gap: 14px; }
+    .msg { max-width: 100%; font-size: 0.93rem; line-height: 1.56; word-wrap: break-word; }
+    .msg.user { align-self: flex-end; background-color: #1e1e22; color: #f4f4f5; padding: 10px 14px; border-radius: 16px; border: 1px solid #2c2c32; max-width: 86%; }
+    .msg.bot { align-self: flex-start; background-color: transparent; color: #e4e4e7; padding: 2px 2px; border: none; width: 100%; }
     .msg-img { max-width: 100%; border-radius: 10px; margin-bottom: 8px; display: block; max-height: 220px; object-fit: contain; background: #000; }
 
     .msg-content p { margin-bottom: 8px; }
     .msg-content p:last-child { margin-bottom: 0; }
-    .msg-content pre { background: #0b1120; border: 1px solid #334155; padding: 8px 10px; border-radius: 8px; overflow-x: auto; margin: 6px 0; font-family: monospace; font-size: 0.82rem; color: #38bdf8; }
-    .msg-content code { background: rgba(0,0,0,0.3); padding: 2px 5px; border-radius: 4px; font-family: monospace; font-size: 0.85rem; color: #38bdf8; }
-    .msg-content pre code { background: none; padding: 0; }
+    .msg-content pre { background: #141416; border: 1px solid #27272a; padding: 10px 12px; border-radius: 10px; overflow-x: auto; margin: 8px 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; color: #d4d4d8; }
+    .msg-content code { background: #1c1c1f; padding: 2px 5px; border-radius: 5px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.84rem; color: #e4e4e7; border: 1px solid rgba(255,255,255,0.06); }
+    .msg-content pre code { background: none; padding: 0; border: none; }
     .msg-content ul, .msg-content ol { margin-left: 18px; margin-bottom: 6px; }
-    .tts-ctrl { margin-top: 8px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.08); display: flex; align-items: center; }
-    .tts-stop-btn { background: rgba(239,68,68,0.18); color: #f87171; border: 1px solid rgba(239,68,68,0.45); border-radius: 8px; padding: 6px 12px; font-size: 0.82rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
-    .tts-stop-btn:active { background: rgba(239,68,68,0.35); transform: scale(0.97); }
-    .msg-footer { display: flex; justify-content: flex-end; align-items: center; gap: 6px; margin-top: 8px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.06); }
-    .msg-copy-btn { background: rgba(148,163,184,0.12); color: #94a3b8; border: 1px solid rgba(148,163,184,0.22); border-radius: 6px; padding: 4px 9px; font-size: 0.76rem; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; transition: all 0.15s ease; }
-    .msg-copy-btn:active { transform: scale(0.95); background: rgba(56,189,248,0.2); color: #38bdf8; }
-    .msg-copy-btn.copied { background: rgba(34,197,94,0.18); color: #4ade80; border-color: rgba(34,197,94,0.4); }
-    .task-plan-bar { display: none; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 12px; background: linear-gradient(90deg, rgba(14,165,233,0.16), rgba(30,41,59,0.95)); border-bottom: 1px solid rgba(56,189,248,0.28); font-size: 0.8rem; color: #e2e8f0; flex-shrink: 0; }
+    .tts-ctrl { margin-top: 8px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.06); display: flex; align-items: center; }
+    .tts-stop-btn { background: rgba(239,68,68,0.14); color: #f87171; border: 1px solid rgba(239,68,68,0.35); border-radius: 8px; padding: 5px 11px; font-size: 0.8rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+    .msg-footer { display: flex; justify-content: flex-end; align-items: center; gap: 6px; margin-top: 8px; }
+    .msg-copy-btn { background: transparent; color: #71717a; border: 1px solid #27272a; border-radius: 7px; padding: 3px 9px; font-size: 0.74rem; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+    .msg-copy-btn:active { background: #18181b; color: #e4e4e7; }
+    .msg-copy-btn.copied { color: #4ade80; border-color: rgba(74,222,128,0.35); }
+
+    .task-plan-bar { display: none; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 12px; background: #141417; border-bottom: 1px solid #27272a; font-size: 0.8rem; color: #d4d4d8; flex-shrink: 0; }
     .task-plan-info { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; }
-    .task-plan-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: #f8fafc; }
-    .task-plan-progress { color: #38bdf8; font-weight: 700; white-space: nowrap; font-size: 0.76rem; }
+    .task-plan-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: #f4f4f5; }
+    .task-plan-progress { color: #a1a1aa; font-weight: 600; white-space: nowrap; font-size: 0.75rem; }
     .task-plan-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
-    .task-resume-btn { background: #0284c7; color: #fff; border: none; border-radius: 7px; padding: 5px 10px; font-size: 0.76rem; font-weight: 600; cursor: pointer; }
-    .task-resume-btn:active { background: #0369a1; transform: scale(0.96); }
-    .task-dismiss-btn { background: transparent; color: #94a3b8; border: 1px solid rgba(148,163,184,0.25); border-radius: 6px; padding: 4px 7px; font-size: 0.74rem; cursor: pointer; }
+    .task-resume-btn { background: #27272a; color: #f4f4f5; border: 1px solid #3f3f46; border-radius: 7px; padding: 4px 10px; font-size: 0.75rem; font-weight: 600; cursor: pointer; }
+    .task-dismiss-btn { background: transparent; color: #71717a; border: none; padding: 4px 6px; font-size: 0.8rem; cursor: pointer; }
 
     /* ============ ANTIGRAVITY LIVE TIMELINE ============ */
-    .tl-card { background: #0b1222; border: 1px solid #334155; border-radius: 12px; margin-bottom: 10px; overflow: hidden; font-size: 0.82rem; }
-    .tl-card.live { border-color: #38bdf8; box-shadow: 0 0 0 1px rgba(56,189,248,0.2); }
-    .tl-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; background: #131d33; cursor: pointer; user-select: none; }
+    .tl-card { background: #141416; border: 1px solid #27272a; border-radius: 12px; margin-bottom: 10px; overflow: hidden; font-size: 0.81rem; }
+    .tl-card.live { border-color: #3f3f46; }
+    .tl-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; background: #18181b; cursor: pointer; user-select: none; }
     .tl-header-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
-    .tl-pulse { width: 8px; height: 8px; border-radius: 50%; background: #38bdf8; flex-shrink: 0; animation: tl-pulse 1s infinite ease-in-out; }
+    .tl-pulse { width: 7px; height: 7px; border-radius: 50%; background: #3b82f6; flex-shrink: 0; animation: tl-pulse 1s infinite ease-in-out; }
     .tl-pulse.done { background: #22c55e; animation: none; }
     .tl-pulse.cancelled { background: #f59e0b; animation: none; }
     .tl-pulse.error { background: #ef4444; animation: none; }
     @keyframes tl-pulse { 0%,100% { opacity: 0.35; transform: scale(0.85); } 50% { opacity: 1; transform: scale(1.2); } }
-    .tl-status-text { color: #e2e8f0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.81rem; }
+    .tl-status-text { color: #d4d4d8; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.8rem; }
     .tl-header-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
-    .tl-timer { font-family: monospace; font-size: 0.76rem; color: #38bdf8; background: rgba(56,189,248,0.12); padding: 2px 7px; border-radius: 10px; border: 1px solid rgba(56,189,248,0.25); }
-    .tl-stop-btn { background: rgba(239,68,68,0.2); color: #fca5a5; border: 1px solid rgba(239,68,68,0.5); border-radius: 8px; padding: 3px 9px; font-size: 0.75rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
-    .tl-stop-btn:active { background: rgba(239,68,68,0.4); }
-    .tl-chevron { color: #94a3b8; font-size: 0.72rem; transition: transform 0.2s; }
+    .tl-timer { font-family: monospace; font-size: 0.74rem; color: #a1a1aa; background: #27272a; padding: 2px 7px; border-radius: 8px; }
+    .tl-stop-btn { background: rgba(239,68,68,0.16); color: #fca5a5; border: 1px solid rgba(239,68,68,0.4); border-radius: 8px; padding: 3px 9px; font-size: 0.74rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+    .tl-chevron { color: #71717a; font-size: 0.7rem; transition: transform 0.2s; }
     .tl-card.collapsed .tl-body { display: none; }
     .tl-card.collapsed .tl-chevron { transform: rotate(-90deg); }
 
-    .tl-body { padding: 6px 10px 8px 14px; border-top: 1px solid #1e293b; display: flex; flex-direction: column; gap: 6px; }
-    .tl-step { position: relative; padding-left: 16px; border-left: 2px solid #263449; }
+    .tl-body { padding: 6px 10px 8px 14px; border-top: 1px solid #27272a; display: flex; flex-direction: column; gap: 6px; }
+    .tl-step { position: relative; padding-left: 16px; border-left: 2px solid #27272a; }
     .tl-step:last-child { border-left-color: transparent; }
-    .tl-dot { position: absolute; left: -6px; top: 5px; width: 10px; height: 10px; border-radius: 50%; background: #38bdf8; border: 2px solid #0b1222; }
-    .tl-step.running .tl-dot { background: #38bdf8; box-shadow: 0 0 8px #38bdf8; animation: tl-pulse 0.9s infinite; }
+    .tl-dot { position: absolute; left: -6px; top: 5px; width: 10px; height: 10px; border-radius: 50%; background: #3b82f6; border: 2px solid #141416; }
+    .tl-step.running .tl-dot { background: #3b82f6; animation: tl-pulse 0.9s infinite; }
     .tl-step.done .tl-dot { background: #22c55e; }
     .tl-step.error .tl-dot { background: #ef4444; }
     .tl-step.cancelled .tl-dot, .tl-step.timeout .tl-dot { background: #f59e0b; }
     .tl-step.note .tl-dot { background: #a78bfa; }
 
-    .tl-step-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: nowrap; cursor: pointer; user-select: none; padding: 2px 4px; border-radius: 6px; transition: background 0.15s; }
-    .tl-step-head:active { background: rgba(51,65,85,0.45); }
+    .tl-step-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: nowrap; cursor: pointer; user-select: none; padding: 2px 4px; border-radius: 6px; }
+    .tl-step-head:active { background: #27272a; }
     .tl-step.note .tl-step-head { cursor: default; }
-    .tl-step-title { color: #f1f5f9; font-weight: 600; font-size: 0.79rem; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tl-step-title { color: #e4e4e7; font-weight: 500; font-size: 0.79rem; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .tl-step:not(.step-collapsed) .tl-step-title { white-space: normal; word-break: break-word; }
-    .tl-step.running .tl-step-title { color: #38bdf8; }
-    .tl-step.note .tl-step-title { color: #c4b5fd; font-weight: 500; font-style: italic; }
-    .tl-step-meta { font-family: monospace; font-size: 0.71rem; color: #94a3b8; display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
-    .tl-step-chevron { color: #64748b; font-size: 0.66rem; transition: transform 0.18s ease; display: inline-block; width: 12px; text-align: center; }
+    .tl-step.running .tl-step-title { color: #60a5fa; }
+    .tl-step.note .tl-step-title { color: #c4b5fd; font-style: italic; }
+    .tl-step-meta { font-family: monospace; font-size: 0.71rem; color: #71717a; display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+    .tl-step-chevron { color: #71717a; font-size: 0.66rem; transition: transform 0.18s ease; display: inline-block; width: 12px; text-align: center; }
     .tl-step.step-collapsed .tl-step-chevron { transform: rotate(-90deg); }
     .tl-step.step-collapsed .tl-step-detail { display: none; }
     .tl-step-detail { margin-top: 4px; }
     .tl-badge { padding: 1px 6px; border-radius: 6px; font-size: 0.67rem; font-weight: 600; }
-    .tl-badge-run { background: rgba(56,189,248,0.18); color: #38bdf8; }
-    .tl-badge-ok { background: rgba(34,197,94,0.18); color: #4ade80; }
-    .tl-badge-err { background: rgba(239,68,68,0.2); color: #f87171; }
-    .tl-badge-warn { background: rgba(245,158,11,0.2); color: #fbbf24; }
+    .tl-badge-run { background: rgba(59,130,246,0.18); color: #60a5fa; }
+    .tl-badge-ok { background: rgba(34,197,94,0.16); color: #4ade80; }
+    .tl-badge-err { background: rgba(239,68,68,0.18); color: #f87171; }
+    .tl-badge-warn { background: rgba(245,158,11,0.18); color: #fbbf24; }
 
-    .tl-cmd-line { font-family: monospace; font-size: 0.73rem; color: #fbbf24; background: #070d19; padding: 4px 8px; border-radius: 6px; margin-top: 2px; word-break: break-all; border: 1px solid #1e293b; }
-    .tl-term { background: #020617; border: 1px solid #1e293b; border-radius: 6px; padding: 6px 8px; margin-top: 5px; font-family: monospace; font-size: 0.73rem; line-height: 1.4; color: #cbd5e1; max-height: 180px; overflow-y: auto; white-space: pre-wrap; word-break: break-all; }
+    .tl-cmd-line { font-family: monospace; font-size: 0.73rem; color: #fbbf24; background: #0d0d0e; padding: 4px 8px; border-radius: 6px; margin-top: 2px; word-break: break-all; border: 1px solid #27272a; }
+    .tl-term { background: #09090b; border: 1px solid #27272a; border-radius: 6px; padding: 6px 8px; margin-top: 5px; font-family: monospace; font-size: 0.73rem; line-height: 1.4; color: #d4d4d8; max-height: 180px; overflow-y: auto; white-space: pre-wrap; word-break: break-all; }
     .tl-term .err-line { color: #f87171; }
     .tl-term:empty { display: none; }
 
     /* Preview bar */
-    #preview-container { display: none; background: #1e293b; padding: 8px 12px; align-items: center; gap: 8px; border-top: 1px solid #334155; }
+    #preview-container { display: none; background: #141416; padding: 8px 12px; align-items: center; gap: 8px; border-top: 1px solid #27272a; }
     #preview-list { display: flex; flex-wrap: nowrap; gap: 8px; flex: 1; overflow-x: auto; align-items: center; }
-    .preview-chip { position: relative; flex-shrink: 0; display: flex; align-items: center; gap: 6px; background: #0f172a; border-radius: 8px; padding: 3px 24px 3px 3px; max-width: 170px; }
-    .preview-chip img { width: 38px; height: 38px; border-radius: 6px; object-fit: cover; }
-    .preview-chip .chip-icon { font-size: 1.5rem; width: 38px; text-align: center; }
-    .preview-chip .chip-name { font-size: 0.72rem; color: #cbd5e1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 90px; }
+    .preview-chip { position: relative; flex-shrink: 0; display: flex; align-items: center; gap: 6px; background: #1c1c1f; border: 1px solid #27272a; border-radius: 8px; padding: 3px 24px 3px 3px; max-width: 170px; }
+    .preview-chip img { width: 36px; height: 36px; border-radius: 6px; object-fit: cover; }
+    .preview-chip .chip-icon { font-size: 1.4rem; width: 36px; text-align: center; }
+    .preview-chip .chip-name { font-size: 0.72rem; color: #d4d4d8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 90px; }
     .preview-chip .chip-x { position: absolute; top: 1px; right: 3px; background: none; border: none; color: #f87171; font-size: 0.9rem; cursor: pointer; padding: 0; line-height: 1; }
-    #preview-count { font-size: 0.75rem; color: #94a3b8; flex-shrink: 0; }
+    #preview-count { font-size: 0.74rem; color: #a1a1aa; flex-shrink: 0; }
     #preview-remove { background: none; border: none; color: #f87171; font-size: 1.1rem; cursor: pointer; padding: 4px; }
 
-    /* Input section */
-    #input-form { background-color: #1e293b; padding: 8px 10px; display: flex; align-items: flex-end; gap: 8px; border-top: 1px solid #334155; }
-    .attach-btn { background: #334155; color: #38bdf8; border: none; width: 42px; height: 42px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
-    .attach-btn:active { background: #475569; }
-    .attach-btn svg { width: 22px; height: 22px; fill: currentColor; }
+    /* Bottom Composer — Antigravity exact 2-row rounded card */
+    .composer-wrap { padding: 6px 12px 12px; background: #0d0d0e; flex-shrink: 0; position: relative; }
+    #input-form { background-color: #161618; border: 1px solid #27272a; border-radius: 18px; padding: 10px 12px 8px; display: flex; flex-direction: column; gap: 8px; transition: border-color 0.15s; }
+    #input-form:focus-within { border-color: #3f3f46; }
 
-    #user-input { flex: 1; background: #0f172a; border: 1px solid #475569; color: #fff; padding: 10px 14px; border-radius: 20px; font-size: 0.95rem; outline: none; resize: none; line-height: 20px; height: 42px; max-height: 130px; overflow-y: hidden; font-family: inherit; box-sizing: border-box; scrollbar-width: none; }
+    #user-input { width: 100%; background: transparent; border: none; color: #f4f4f5; padding: 2px 2px; font-size: 0.95rem; outline: none; resize: none; line-height: 22px; height: 26px; max-height: 130px; overflow-y: hidden; font-family: inherit; scrollbar-width: none; }
+    #user-input::placeholder { color: #71717a; }
     #user-input::-webkit-scrollbar { display: none; }
-    #user-input:focus { border-color: #38bdf8; }
 
-    #send-btn { background: #2563eb; color: #fff; border: none; width: 42px; height: 42px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; box-shadow: 0 2px 6px rgba(37,99,235,0.4); transition: background 0.15s; }
-    #send-btn:active { background: #1d4ed8; }
-    #send-btn.stop-mode { background: #dc2626; box-shadow: 0 2px 8px rgba(220,38,38,0.45); }
-    #send-btn svg { width: 20px; height: 20px; fill: currentColor; }
+    .composer-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .composer-left { display: flex; align-items: center; gap: 4px; min-width: 0; flex: 1; }
+    .composer-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 
-    /* Quota Modal */
-    .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.65); z-index: 1002; align-items: center; justify-content: center; padding: 16px; backdrop-filter: blur(4px); }
-    .modal-card { background: #1e293b; border: 1px solid #334155; border-radius: 16px; width: 100%; max-width: 360px; padding: 18px; box-shadow: 0 10px 25px rgba(0,0,0,0.5); }
-    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; border-bottom: 1px solid #334155; padding-bottom: 8px; }
-    .modal-title { font-size: 1rem; font-weight: 700; color: #38bdf8; }
-    .modal-close { background: none; border: none; color: #94a3b8; font-size: 1.2rem; cursor: pointer; padding: 4px; }
-    .stat-row { display: flex; justify-content: space-between; padding: 6px 0; font-size: 0.86rem; border-bottom: 1px solid #283548; }
-    .stat-label { color: #94a3b8; }
-    .stat-val { font-weight: 600; color: #f8fafc; }
-    .models-list { margin-top: 8px; font-size: 0.82rem; max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
-    .model-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; background: rgba(15,23,42,0.65); border: 1px solid #283548; cursor: pointer; transition: border-color 0.15s, background 0.15s; }
-    .model-item:hover, .model-item:active { background: #172e4d; border-color: #38bdf8; }
-    .model-item.is-active { background: #14322a; border-color: #22c55e; }
-    .model-item-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; font-family: monospace; font-size: 0.78rem; color: #e2e8f0; }
-    .badge { padding: 2px 6px; border-radius: 6px; font-size: 0.72rem; font-weight: 600; flex-shrink: 0; }
-    .badge-active { background: #14532d; color: #4ade80; }
-    .badge-available { background: #1e3a5f; color: #38bdf8; }
-    .badge-exhausted { background: #4c1d1d; color: #f87171; }
+    .attach-btn { background: transparent; color: #a1a1aa; border: none; width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; font-size: 1.25rem; line-height: 1; }
+    .attach-btn:active { background: #27272a; color: #f4f4f5; }
+    .attach-btn svg { width: 18px; height: 18px; fill: currentColor; }
+
+    /* Plus popup menu */
+    #plus-menu { display: none; position: absolute; bottom: 72px; left: 14px; background: #18181b; border: 1px solid #2e2e34; border-radius: 12px; padding: 6px; min-width: 210px; box-shadow: 0 12px 32px rgba(0,0,0,0.65); z-index: 50; flex-direction: column; gap: 2px; }
+    #plus-menu.open { display: flex; }
+    .plus-menu-item { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 8px; background: none; border: none; color: #e4e4e7; font-size: 0.84rem; text-align: left; cursor: pointer; width: 100%; }
+    .plus-menu-item:active { background: #27272a; }
+
+    #send-btn { background: #27272a; color: #e4e4e7; border: none; width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; transition: background 0.15s, color 0.15s; }
+    #send-btn:active { background: #3f3f46; }
+    #send-btn.stop-mode { background: #dc2626; color: #fff; }
+    #send-btn svg { width: 17px; height: 17px; fill: currentColor; }
+
+    /* Quota Modal — dark minimal Antigravity palette */
+    .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.72); z-index: 1002; align-items: center; justify-content: center; padding: 16px; backdrop-filter: blur(4px); }
+    .modal-card { background: #141416; border: 1px solid #27272a; border-radius: 16px; width: 100%; max-width: 380px; padding: 16px; box-shadow: 0 16px 40px rgba(0,0,0,0.65); }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; border-bottom: 1px solid #27272a; padding-bottom: 8px; }
+    .modal-title { font-size: 0.96rem; font-weight: 600; color: #f4f4f5; }
+    .modal-close { background: none; border: none; color: #71717a; font-size: 1.15rem; cursor: pointer; padding: 4px; }
+    .stat-row { display: flex; justify-content: space-between; padding: 6px 0; font-size: 0.84rem; border-bottom: 1px solid #202024; }
+    .stat-label { color: #a1a1aa; }
+    .stat-val { font-weight: 600; color: #f4f4f5; }
+    .models-list { margin-top: 8px; font-size: 0.81rem; max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+    .model-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 9px; border-radius: 8px; background: #18181b; border: 1px solid #27272a; cursor: pointer; transition: border-color 0.15s, background 0.15s; }
+    .model-item:active { background: #27272a; }
+    .model-item.is-active { background: #18261e; border-color: #22c55e; }
+    .model-item-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; font-family: monospace; font-size: 0.78rem; color: #e4e4e7; }
+    .badge { padding: 2px 6px; border-radius: 6px; font-size: 0.7rem; font-weight: 600; flex-shrink: 0; }
+    .badge-active { background: rgba(34,197,94,0.18); color: #4ade80; }
+    .badge-available { background: rgba(59,130,246,0.18); color: #60a5fa; }
+    .badge-exhausted { background: rgba(239,68,68,0.18); color: #f87171; }
     .modal-actions { margin-top: 14px; display: flex; gap: 8px; }
-    .reset-btn { flex: 1; background: #334155; color: #f8fafc; border: 1px solid #475569; padding: 8px; border-radius: 8px; font-size: 0.82rem; cursor: pointer; font-weight: 600; }
-    .reset-btn:active { background: #475569; }
-    .quota-note { font-size: 0.74rem; color: #94a3b8; margin-top: 12px; line-height: 1.4; border-top: 1px solid #334155; padding-top: 8px; }
+    .reset-btn { flex: 1; background: #27272a; color: #f4f4f5; border: 1px solid #3f3f46; padding: 8px; border-radius: 8px; font-size: 0.82rem; cursor: pointer; font-weight: 600; }
+    .reset-btn:active { background: #3f3f46; }
+    .quota-note { font-size: 0.74rem; color: #71717a; margin-top: 12px; line-height: 1.4; border-top: 1px solid #27272a; padding-top: 8px; }
     .provider-grid { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
-    .provider-btn { display: flex; align-items: center; justify-content: space-between; width: 100%; background: #0f172a; color: #cbd5e1; border: 1px solid #334155; border-radius: 10px; padding: 8px 10px; cursor: pointer; text-align: left; transition: border-color 0.15s, background 0.15s; }
-    .provider-btn:active { background: #1e293b; }
-    .provider-btn.active { background: #172e4d; border-color: #38bdf8; color: #f8fafc; box-shadow: 0 0 0 1px rgba(56,189,248,0.25); }
+    .provider-btn { display: flex; align-items: center; justify-content: space-between; width: 100%; background: #18181b; color: #d4d4d8; border: 1px solid #27272a; border-radius: 10px; padding: 8px 10px; cursor: pointer; text-align: left; }
+    .provider-btn:active { background: #27272a; }
+    .provider-btn.active { background: #1e2433; border-color: #3b82f6; color: #ffffff; }
     .provider-btn-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-    .provider-btn-name { font-size: 0.84rem; font-weight: 700; }
-    .provider-btn-key { font-family: monospace; font-size: 0.7rem; color: #94a3b8; }
+    .provider-btn-name { font-size: 0.84rem; font-weight: 600; }
+    .provider-btn-key { font-family: monospace; font-size: 0.7rem; color: #a1a1aa; }
   </style>
 </head>
 <body>
-  <!-- Sliding Sidebar Drawer -->
+  <!-- Sliding Sidebar Drawer (Antigravity Conversations style) -->
   <div id="sidebar-overlay" class="sidebar-overlay" onclick="toggleSidebar(false)"></div>
   <aside id="sidebar" class="sidebar">
     <div class="sidebar-header">
-      <div class="sidebar-title">💬 Các cuộc trò chuyện</div>
+      <div class="sidebar-title">
+        <svg class="agy-logo-svg" viewBox="0 0 24 24"><defs><linearGradient id="agG1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#38bdf8"/><stop offset="50%" stop-color="#6366f1"/><stop offset="100%" stop-color="#f43f5e"/></linearGradient></defs><path d="M12 3L4.5 20.5h3.2l1.6-4h5.4l1.6 4h3.2L12 3zm-1.5 10.5L12 9.4l1.5 4.1h-3z" fill="url(#agG1)"/></svg>
+        <span>Antigravity Free</span>
+      </div>
       <button class="sidebar-close" onclick="toggleSidebar(false)">✕</button>
     </div>
-    <div style="padding: 12px;">
-      <button class="new-chat-btn" onclick="startNewChat()">+ Đoạn chat mới</button>
+
+    <div class="sidebar-sec-head">
+      <span>Antigravity (Tiếp sức) ⌄</span>
+      <button class="sidebar-plus-btn" onclick="openHandoffModal()" title="Xem tất cả phiên Antigravity">⚡</button>
+    </div>
+    <div id="agy-sidebar-list" class="agy-sidebar-list">
+      <div style="font-size:0.76rem;color:#52525b;padding:6px 10px;">Đang tải...</div>
+    </div>
+
+    <div class="sidebar-sec-head">
+      <span>Conversations ⌄</span>
+      <button class="sidebar-plus-btn" onclick="startNewChat()" title="Đoạn chat mới">+</button>
     </div>
     <div id="sessions-list" class="sessions-list"></div>
   </aside>
 
-  <!-- Header -->
+  <!-- Top Header — Antigravity minimal bar -->
   <header>
     <div class="header-left">
-      <button class="menu-btn" onclick="toggleSidebar(true)" aria-label="Mở danh sách chat">☰</button>
-      <div class="title" style="white-space:nowrap;">⚡ AI</div>
+      <button class="menu-btn" onclick="toggleSidebar(true)" aria-label="Mở danh sách cuộc trò chuyện">
+        <svg class="agy-logo-svg" viewBox="0 0 24 24"><defs><linearGradient id="agG2" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#38bdf8"/><stop offset="50%" stop-color="#6366f1"/><stop offset="100%" stop-color="#f43f5e"/></linearGradient></defs><path d="M12 3L4.5 20.5h3.2l1.6-4h5.4l1.6 4h3.2L12 3zm-1.5 10.5L12 9.4l1.5 4.1h-3z" fill="url(#agG2)"/></svg>
+        <span class="free-pill-tag">Free</span>
+      </button>
     </div>
-    <div class="header-actions" style="gap:6px;">
-      <button id="handoff-btn" class="notif-btn" onclick="openHandoffModal()" title="Tiếp sức công việc từ Antigravity khi hết quota" style="width:auto;height:30px;padding:0 9px;border-radius:15px;font-size:11px;font-weight:700;white-space:nowrap;flex-shrink:0;background:rgba(56,189,248,0.16);border:1px solid rgba(56,189,248,0.45);color:#38bdf8;">⚡ AGY</button>
-      <button id="notif-btn" class="notif-btn" onclick="toggleNotifPermission()" title="Bật/Tắt chuông và thông báo khi xong việc">🔔</button>
-      <div class="quota-badge" onclick="openQuotaModal()" title="Chọn API Key & Xem chi tiết Quota">
-        <svg class="ring-svg" viewBox="0 0 32 32">
-          <circle class="ring-bg" cx="16" cy="16" r="13"></circle>
-          <circle id="quota-ring" class="ring-val" cx="16" cy="16" r="13" stroke="#22c55e"></circle>
-        </svg>
-        <span id="model-badge" class="model-name">...</span>
-      </div>
-      <button class="clear-btn" onclick="clearCurrentChat()">Xóa</button>
+    <div class="header-actions">
+      <button class="icon-btn" onclick="startNewChat()" title="Đoạn chat mới">
+        <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+      <button id="notif-btn" class="notif-btn" onclick="toggleNotifPermission()" title="Bật/Tắt thông báo khi xong việc">🔔</button>
+      <button class="icon-btn" onclick="openQuotaModal()" title="Cài đặt Model & API Key">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
     </div>
   </header>
 
+  <!-- Smart Handoff Banner -->
+  <div id="agy-handoff-banner">
+    <div class="handoff-banner-text">⚡ Tiếp sức: <strong id="handoff-banner-title">...</strong></div>
+    <button type="button" class="handoff-banner-btn" onclick="runAgyHandoff('latest', true)">Làm tiếp</button>
+    <button type="button" class="handoff-banner-close" onclick="document.getElementById('agy-handoff-banner').style.display='none'">✕</button>
+  </div>
+
   <!-- Antigravity Handoff Modal -->
-  <div id="handoff-modal" style="display:none;position:fixed;inset:0;z-index:2000;background:rgba(2,6,23,0.75);backdrop-filter:blur(4px);align-items:center;justify-content:center;padding:16px;" onclick="if(event.target===this)closeHandoffModal()">
-    <div style="background:#0f172a;border:1px solid #334155;border-radius:14px;max-width:480px;width:100%;max-height:82vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,0.6);">
-      <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid #1e293b;">
-        <div style="font-weight:700;font-size:15px;color:#38bdf8;">⚡ Tiếp sức từ Antigravity</div>
-        <button onclick="closeHandoffModal()" style="background:none;border:none;color:#94a3b8;font-size:18px;cursor:pointer;">✕</button>
+  <div id="handoff-modal" style="display:none;position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,0.75);backdrop-filter:blur(4px);align-items:center;justify-content:center;padding:16px;" onclick="if(event.target===this)closeHandoffModal()">
+    <div style="background:#141416;border:1px solid #27272a;border-radius:16px;max-width:460px;width:100%;max-height:82vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,0.7);">
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid #27272a;">
+        <div style="font-weight:600;font-size:15px;color:#f4f4f5;">⚡ Tiếp sức từ Antigravity</div>
+        <button onclick="closeHandoffModal()" style="background:none;border:none;color:#71717a;font-size:18px;cursor:pointer;">✕</button>
       </div>
-      <div style="padding:12px 16px;font-size:13px;color:#94a3b8;border-bottom:1px solid #1e293b;">
+      <div style="padding:12px 16px;font-size:13px;color:#a1a1aa;border-bottom:1px solid #27272a;">
         Đọc ngữ cảnh &amp; kế hoạch gần nhất bên Antigravity để AI Free làm tiếp đúng chỗ đang dang dở.
         <div style="margin-top:10px;display:flex;gap:8px;">
-          <button onclick="runAgyHandoff('latest', true)" style="flex:1;padding:10px 12px;border:none;border-radius:10px;background:#0284c7;color:#fff;font-weight:700;font-size:13px;cursor:pointer;">🚀 Tiếp sức phiên mới nhất &amp; chạy ngay</button>
+          <button onclick="runAgyHandoff('latest', true)" style="flex:1;padding:10px 12px;border:none;border-radius:10px;background:#f4f4f5;color:#09090b;font-weight:700;font-size:13px;cursor:pointer;">🚀 Tiếp sức phiên mới nhất &amp; chạy ngay</button>
         </div>
       </div>
       <div id="handoff-list" style="padding:10px 14px;overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:8px;">
-        <div style="color:#64748b;font-size:13px;text-align:center;padding:18px;">Đang đọc danh sách phiên Antigravity...</div>
+        <div style="color:#71717a;font-size:13px;text-align:center;padding:18px;">Đang đọc danh sách phiên Antigravity...</div>
       </div>
     </div>
   </div>
@@ -640,19 +685,38 @@ HTML_PAGE = r"""<!DOCTYPE html>
     <button id="preview-remove" onclick="removeAttachment()">✕</button>
   </div>
 
-  <div id="input-form">
-    <input type="file" id="file-input" accept="application/octet-stream" multiple style="display:none;" onchange="handleFile(event)">
-    <input type="file" id="camera-input" accept="image/*" capture="environment" style="display:none;" onchange="handleFile(event)">
-    <button type="button" class="attach-btn" onclick="document.getElementById('file-input').click()" aria-label="Đính kèm tệp hoặc ảnh" title="Đính kèm tệp / ảnh">
-      <svg viewBox="0 0 24 24"><path d="M16.5 6v11.5c0 2.21-1.79 4-4 4s-4-1.79-4-4V5a2.5 2.5 0 0 1 5 0v10.5c0 .55-.45 1-1 1s-1-.45-1-1V6H10v9.5a2.5 2.5 0 0 0 5 0V5c0-2.21-1.79-4-4-4S7 2.79 7 5v12.5c0 3.04 2.46 5.5 5.5 5.5s5.5-2.46 5.5-5.5V6h-1.5z"/></svg>
-    </button>
-    <button type="button" class="attach-btn" onclick="document.getElementById('camera-input').click()" aria-label="Chụp ảnh trực tiếp" title="Chụp camera trực tiếp">
-      <svg viewBox="0 0 24 24"><path d="M9 2L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.65 0-3 1.35-3 3s1.35 3 3 3 3-1.35 3-3-1.35-3-3-3z"/></svg>
-    </button>
-    <textarea id="user-input" rows="1" placeholder="Nhập yêu cầu..."></textarea>
-    <button type="button" id="send-btn" onclick="handleSend()" aria-label="Gửi">
-      <svg id="send-icon" viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
-    </button>
+  <!-- Bottom Composer — Antigravity 2-row rounded card -->
+  <div class="composer-wrap">
+    <div id="plus-menu">
+      <button type="button" class="plus-menu-item" onclick="togglePlusMenu(false);document.getElementById('file-input').click()">📎 Đính kèm tệp / ảnh</button>
+      <button type="button" class="plus-menu-item" onclick="togglePlusMenu(false);document.getElementById('camera-input').click()">📷 Chụp ảnh trực tiếp</button>
+      <button type="button" class="plus-menu-item" onclick="togglePlusMenu(false);openHandoffModal()">⚡ Tiếp sức từ Antigravity</button>
+      <button type="button" class="plus-menu-item" onclick="togglePlusMenu(false);clearCurrentChat()" style="color:#f87171;">🗑 Xóa nội dung đoạn chat</button>
+    </div>
+
+    <div id="input-form">
+      <input type="file" id="file-input" accept="application/octet-stream" multiple style="display:none;" onchange="handleFile(event)">
+      <input type="file" id="camera-input" accept="image/*" capture="environment" style="display:none;" onchange="handleFile(event)">
+      <textarea id="user-input" rows="1" placeholder="Ask anything, @ to mention, / for actions"></textarea>
+      <div class="composer-toolbar">
+        <div class="composer-left">
+          <button type="button" class="attach-btn" onclick="togglePlusMenu()" aria-label="Thêm tệp hoặc hành động" title="Thêm tệp / hành động">+</button>
+          <div class="quota-badge" onclick="openQuotaModal()" title="Chọn Model & API Key">
+            <svg class="ring-svg" viewBox="0 0 32 32">
+              <circle class="ring-bg" cx="16" cy="16" r="13"></circle>
+              <circle id="quota-ring" class="ring-val" cx="16" cy="16" r="13" stroke="#22c55e"></circle>
+            </svg>
+            <span id="model-badge" class="model-name">...</span>
+            <span class="model-caret">^</span>
+          </div>
+        </div>
+        <div class="composer-right">
+          <button type="button" id="send-btn" onclick="handleSend()" aria-label="Gửi">
+            <svg id="send-icon" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- Quota & Provider Modal -->
@@ -952,23 +1016,73 @@ HTML_PAGE = r"""<!DOCTYPE html>
       } catch(e) {}
     }
 
+    function togglePlusMenu(force) {
+      const m = document.getElementById('plus-menu');
+      if (!m) return;
+      const show = (typeof force === 'boolean') ? force : !m.classList.contains('open');
+      m.classList.toggle('open', show);
+    }
+    document.addEventListener('click', (e) => {
+      const m = document.getElementById('plus-menu');
+      if (!m || !m.classList.contains('open')) return;
+      if (!m.contains(e.target) && !e.target.closest('.attach-btn')) {
+        m.classList.remove('open');
+      }
+    });
+
     function closeHandoffModal() {
       const m = document.getElementById('handoff-modal');
       if (m) m.style.display = 'none';
     }
+
+    async function loadAgySidebarAndBanner() {
+      try {
+        const res = await fetch('/api/agy/conversations');
+        const data = await res.json();
+        const items = data.conversations || [];
+        const sb = document.getElementById('agy-sidebar-list');
+        if (sb) {
+          if (!items.length) {
+            sb.innerHTML = '<div style="font-size:0.76rem;color:#52525b;padding:6px 10px;">Chưa có phiên Antigravity</div>';
+          } else {
+            sb.innerHTML = items.slice(0, 6).map(c => {
+              const title = (c.title || c.id).replace(/</g, '&lt;');
+              return `<div class="session-item" onclick="runAgyHandoff('${c.id}', true)">
+                <div class="session-info">
+                  <div class="session-title">${title}</div>
+                  <div class="session-meta">${c.updated_at || ''} • Tiếp sức</div>
+                </div>
+                <span style="color:#3b82f6;font-size:0.75rem;">⚡</span>
+              </div>`;
+            }).join('');
+          }
+        }
+        const banner = document.getElementById('agy-handoff-banner');
+        const bTitle = document.getElementById('handoff-banner-title');
+        if (banner && bTitle && items.length && !banner.dataset.dismissed) {
+          bTitle.textContent = items[0].title || items[0].id;
+          banner.style.display = 'flex';
+        }
+      } catch (e) {}
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) loadAgySidebarAndBanner();
+    });
+    setTimeout(loadAgySidebarAndBanner, 300);
 
     async function openHandoffModal() {
       const m = document.getElementById('handoff-modal');
       const list = document.getElementById('handoff-list');
       if (!m || !list) return;
       m.style.display = 'flex';
-      list.innerHTML = '<div style="color:#94a3b8;font-size:13px;text-align:center;padding:18px;">Đang tải các phiên Antigravity...</div>';
+      list.innerHTML = '<div style="color:#71717a;font-size:13px;text-align:center;padding:18px;">Đang tải các phiên Antigravity...</div>';
       try {
         const res = await fetch('/api/agy/conversations');
         const data = await res.json();
         const items = data.conversations || [];
         if (!items.length) {
-          list.innerHTML = '<div style="color:#94a3b8;font-size:13px;text-align:center;padding:18px;">Chưa tìm thấy phiên Antigravity nào.</div>';
+          list.innerHTML = '<div style="color:#71717a;font-size:13px;text-align:center;padding:18px;">Chưa tìm thấy phiên Antigravity nào.</div>';
           return;
         }
         list.innerHTML = items.map(c => {
@@ -976,13 +1090,13 @@ HTML_PAGE = r"""<!DOCTYPE html>
           const lastU = (c.last_user || '').replace(/</g, '&lt;');
           const arts = (c.artifacts && c.artifacts.length) ? (' • 📄 ' + c.artifacts.join(', ')) : '';
           return `
-            <div style="background:#1e293b;border:1px solid #334155;border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;">
-              <div style="font-weight:600;font-size:13px;color:#f1f5f9;">${title}</div>
-              <div style="font-size:11px;color:#94a3b8;">🕒 ${c.updated_at || ''} • ${c.turns || 0} lượt${arts}</div>
-              ${lastU ? `<div style="font-size:12px;color:#cbd5e1;opacity:0.85;">"${lastU}"</div>` : ''}
+            <div style="background:#18181b;border:1px solid #27272a;border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;">
+              <div style="font-weight:600;font-size:13px;color:#f4f4f5;">${title}</div>
+              <div style="font-size:11px;color:#71717a;">🕒 ${c.updated_at || ''} • ${c.turns || 0} lượt${arts}</div>
+              ${lastU ? `<div style="font-size:12px;color:#a1a1aa;">"${lastU}"</div>` : ''}
               <div style="display:flex;gap:8px;margin-top:2px;">
-                <button onclick="runAgyHandoff('${c.id}', true)" style="flex:1;padding:7px 10px;border:none;border-radius:8px;background:#0ea5e9;color:#082f49;font-weight:700;font-size:12px;cursor:pointer;">⚡ Làm tiếp ngay</button>
-                <button onclick="runAgyHandoff('${c.id}', false)" style="padding:7px 10px;border:1px solid #475569;border-radius:8px;background:transparent;color:#cbd5e1;font-size:12px;cursor:pointer;">Chỉ nạp ngữ cảnh</button>
+                <button onclick="runAgyHandoff('${c.id}', true)" style="flex:1;padding:7px 10px;border:none;border-radius:8px;background:#f4f4f5;color:#09090b;font-weight:700;font-size:12px;cursor:pointer;">⚡ Làm tiếp ngay</button>
+                <button onclick="runAgyHandoff('${c.id}', false)" style="padding:7px 10px;border:1px solid #3f3f46;border-radius:8px;background:transparent;color:#d4d4d8;font-size:12px;cursor:pointer;">Chỉ nạp ngữ cảnh</button>
               </div>
             </div>
           `;
@@ -994,6 +1108,9 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
     async function runAgyHandoff(convId, autoSend) {
       closeHandoffModal();
+      toggleSidebar(false);
+      const banner = document.getElementById('agy-handoff-banner');
+      if (banner) { banner.style.display = 'none'; banner.dataset.dismissed = '1'; }
       try {
         const res = await fetch('/api/agy/handoff', {
           method: 'POST',
@@ -1007,12 +1124,12 @@ HTML_PAGE = r"""<!DOCTYPE html>
         }
         renderSessionData(data.session);
         loadSessionsList();
-        const inp = document.getElementById('msg-input');
+        const inp = document.getElementById('user-input');
         if (inp) {
           inp.value = data.suggested_prompt || 'Hãy tiếp tục xử lý công việc dang dở ở trên.';
           inp.focus();
-          if (autoSend && typeof sendMessage === 'function') {
-            sendMessage();
+          if (autoSend && typeof handleSend === 'function') {
+            handleSend();
           }
         }
       } catch (e) {
