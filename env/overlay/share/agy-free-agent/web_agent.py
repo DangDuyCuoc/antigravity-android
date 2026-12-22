@@ -629,8 +629,8 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button class="icon-btn" onclick="startNewChat()" title="Đoạn chat mới">
         <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
       </button>
-      <button class="icon-btn" onclick="openQuotaModal()" title="Cài đặt Model & API Key">
-        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      <button class="icon-btn" onclick="clearCurrentChat()" title="Xóa nội dung đoạn chat">
+        <svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
       </button>
     </div>
   </header>
@@ -684,14 +684,14 @@ HTML_PAGE = r"""<!DOCTYPE html>
   <!-- Bottom Composer — Antigravity 2-row rounded card -->
   <div class="composer-wrap">
     <div id="plus-menu">
-      <button type="button" class="plus-menu-item" onclick="document.getElementById('image-input').click();setTimeout(()=>togglePlusMenu(false),60)">🖼 Chọn ảnh từ thư viện</button>
-      <button type="button" class="plus-menu-item" onclick="document.getElementById('file-input').click();setTimeout(()=>togglePlusMenu(false),60)">📎 Đính kèm tệp bất kỳ</button>
-      <button type="button" class="plus-menu-item" onclick="togglePlusMenu(false);openHandoffModal()">⚡ Tiếp sức từ Antigravity</button>
-      <button type="button" class="plus-menu-item" onclick="togglePlusMenu(false);clearCurrentChat()" style="color:#f87171;">🗑 Xóa nội dung đoạn chat</button>
+      <button type="button" class="plus-menu-item" onclick="document.getElementById('image-input').click();setTimeout(()=>togglePlusMenu(false),60)">🖼 Ảnh</button>
+      <button type="button" class="plus-menu-item" onclick="document.getElementById('camera-input').click();setTimeout(()=>togglePlusMenu(false),60)">📷 Camera</button>
+      <button type="button" class="plus-menu-item" onclick="document.getElementById('file-input').click();setTimeout(()=>togglePlusMenu(false),60)">📎 Tệp</button>
     </div>
 
     <div id="input-form">
       <input type="file" id="image-input" accept="image/*" multiple style="display:none;" onchange="handleFile(event)">
+      <input type="file" id="camera-input" accept="image/*" capture="environment" style="display:none;" onchange="handleFile(event)">
       <input type="file" id="file-input" accept="*/*" multiple style="display:none;" onchange="handleFile(event)">
       <textarea id="user-input" rows="1" placeholder="Ask anything, @ to mention, / for actions"></textarea>
       <div class="composer-toolbar">
