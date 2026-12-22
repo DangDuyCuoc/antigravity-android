@@ -56,3 +56,9 @@ src/patches/startup_ready/console-hook.js
 src/patches/startup_ready/detect-ui.js
 src/patches/startup_ready/arm.js
 src/patches/startup_ready/public-api.js
+
+bundle iife patches/auto_recovery.js
+src/patches/auto_recovery/index.js
+
+bundle iife patches/shared_intent.js
+src/patches/shared_intent/index.js

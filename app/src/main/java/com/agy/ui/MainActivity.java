@@ -213,6 +213,27 @@ public class MainActivity extends Activity
     public void dismissSplash() {
         Log.i(TAG, "dismissSplash: fading out splashView (280ms)");
         splash.dismiss();
+        deliverPendingSharedText();
+    }
+
+    private void deliverPendingSharedText() {
+        if (webViewHost == null || webViewHost.getWebView() == null) {
+            return;
+        }
+        String shared = com.agy.ui.launcher.PendingShareStore.take();
+        if (shared == null || shared.isEmpty()) {
+            return;
+        }
+        final String js = "window.__AG_RECEIVE_SHARED_TEXT__ && window.__AG_RECEIVE_SHARED_TEXT__("
+                + org.json.JSONObject.quote(shared) + ");";
+        handler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (webViewHost != null && webViewHost.getWebView() != null) {
+                    webViewHost.getWebView().evaluateJavascript(js, null);
+                }
+            }
+        }, 350);
     }
 
     public boolean isDesktopMode() {
@@ -267,6 +288,7 @@ public class MainActivity extends Activity
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        deliverPendingSharedText();
     }
 
     @Override
@@ -300,6 +322,9 @@ public class MainActivity extends Activity
             AppLifecycle.resume(webViewHost.getWebView());
         }
         refreshTheme();
+        if (appLoaded) {
+            deliverPendingSharedText();
+        }
         handler.removeCallbacks(pollServer);
         handler.post(pollServer);
     }

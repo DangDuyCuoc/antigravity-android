@@ -1,5 +1,5 @@
-#!/data/user/0/com.agy/files/usr/bin/bash
-# agy-notify - Post and manage Android notifications.
+#!/usr/bin/env bash
+# agy-notify - Post and manage Android notifications (Native Gateway first, Shizuku fallback).
 set -e
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)"
@@ -8,7 +8,7 @@ RISH_BIN="$PREFIX/bin/rish"
 
 USAGE="Usage: agy-notify [post|cancel|list] [options]
 Commands:
-  post    -t <title> [-s <subtitle>] [-m <message>] [--tag <tag>]
+  post    -t <title> [-s <subtitle>] [-m <message>] [--tag <tag>] [--channel <channel>]
   cancel  <tag>
   list    Show active notifications
 "
@@ -20,6 +20,7 @@ TITLE="Antigravity"
 SUBTITLE=""
 MESSAGE=""
 TAG="agy_$(date +%s)"
+CHANNEL=""
 
 if [ "$CMD" = "cancel" ]; then
     if [ "$#" -ne 1 ] || [ -z "$1" ]; then
@@ -53,6 +54,11 @@ while [[ $# -gt 0 ]]; do
             TAG="$2"
             shift 2
             ;;
+        -c|--channel)
+            [ "$#" -ge 2 ] || { echo "agy-notify: missing value for $1" >&2; exit 2; }
+            CHANNEL="$2"
+            shift 2
+            ;;
         *)
             if [ -z "$MESSAGE" ]; then
                 MESSAGE="$1"
@@ -68,13 +74,63 @@ if [ "$CMD" = "post" ]; then
         TITLE="Antigravity"
     fi
 
+    if [ "$TITLE" = "Báo cáo Chú Cuội" ] || [ "$TITLE" = "Báo cáo" ]; then
+        if [ -n "$MESSAGE" ]; then
+            TITLE=$(python3 -c "import sys; s=sys.argv[1].split(':')[0].split('-')[0].split('.')[0].strip(); print(s[:40])" "$MESSAGE" 2>/dev/null || echo "Tác vụ hoàn tất")
+            [ -z "$TITLE" ] && TITLE="Tác vụ hoàn tất"
+        else
+            TITLE="Tác vụ hoàn tất"
+        fi
+    fi
+
     BODY_TEXT="$MESSAGE"
     if [ -n "$SUBTITLE" ]; then
         BODY_TEXT="[$SUBTITLE] $MESSAGE"
     fi
 
+    # Sync completion state for web/generated/patches/auto_recovery.js
+    WEB_DIR="$(cd -- "$SCRIPT_DIR/../../web" 2>/dev/null && pwd)"
+    if [ -d "$WEB_DIR" ]; then
+        python3 -c "
+import json, time, sys
+try:
+    with open('$WEB_DIR/task_status.json', 'w') as f:
+        json.dump({'timestamp': int(time.time() * 1000), 'title': sys.argv[1], 'message': sys.argv[2]}, f)
+except Exception:
+    pass
+" "$TITLE" "$BODY_TEXT" 2>/dev/null || true
+    fi
+
+    # Auto-pick notification channel if not specified
+    if [ -z "$CHANNEL" ]; then
+        case "$TAG" in
+            *needs*|*input*|*ask*) CHANNEL="agy_needs_you" ;;
+            *done*|*finish*)       CHANNEL="agy_finished" ;;
+            *)                     CHANNEL="agy_tasks" ;;
+        esac
+    fi
+
+    # 1. Native Antigravity Gateway HTTP endpoint (Instant native notification, zero privilege required)
+    GATEWAY_PORT="${AGY_GATEWAY_PORT:-45160}"
+    if python3 -c "
+import urllib.request, json, sys
+payload = {'title': sys.argv[1], 'message': sys.argv[2], 'tag': sys.argv[3], 'channel': sys.argv[4]}
+data = json.dumps({'command': 'notify', 'payload': payload}).encode('utf-8')
+req = urllib.request.Request('http://127.0.0.1:$GATEWAY_PORT/gateway', data=data, headers={'Content-Type': 'application/json'})
+try:
+    with urllib.request.urlopen(req, timeout=0.8) as resp:
+        res = json.loads(resp.read().decode())
+        if res.get('ok'):
+            sys.exit(0)
+except Exception:
+    pass
+sys.exit(1)
+" "$TITLE" "$BODY_TEXT" "$TAG" "$CHANNEL" 2>/dev/null; then
+        exit 0
+    fi
+
+    # 2. Elevated Shizuku fallback (with short timeout to never hang)
     if [ -x "$RISH_BIN" ]; then
-        # Optional high-resolution logo cache with safe fallback to system default icon.
         LOGO_CACHE="/data/local/tmp/agy_logo.png"
         SRC_LOGO=""
         for candidate in "${AGY_LOGO:-}" "$PREFIX/share/antigravity/logo.png" "$PREFIX/share/pixmaps/antigravity.png"; do
@@ -86,23 +142,35 @@ if [ "$CMD" = "post" ]; then
 
         LARGE_ICON_OPT=""
         if [ -n "$SRC_LOGO" ]; then
-            if ! "$RISH_BIN" -c "test -f $LOGO_CACHE" 2>/dev/null; then
-                "$RISH_BIN" -c "cp -f $(printf %q "$SRC_LOGO") $(printf %q "$LOGO_CACHE") && chmod 644 $(printf %q "$LOGO_CACHE")" 2>/dev/null || true
+            if ! timeout 1 "$RISH_BIN" -c "test -f $LOGO_CACHE" 2>/dev/null; then
+                timeout 1 "$RISH_BIN" -c "cp -f $(printf %q "$SRC_LOGO") $(printf %q "$LOGO_CACHE") && chmod 644 $(printf %q "$LOGO_CACHE")" 2>/dev/null || true
             fi
-            if "$RISH_BIN" -c "test -f $LOGO_CACHE" 2>/dev/null; then
+            if timeout 1 "$RISH_BIN" -c "test -f $LOGO_CACHE" 2>/dev/null; then
                 LARGE_ICON_OPT="-I file://$LOGO_CACHE"
             fi
         fi
 
-        "$RISH_BIN" -c "cmd notification post -S bigtext $LARGE_ICON_OPT -t $(printf %q "$TITLE") $(printf %q "$TAG") $(printf %q "$BODY_TEXT")" 2>/dev/null && exit 0
+        timeout 1.5 "$RISH_BIN" -c "cmd notification post -S bigtext $LARGE_ICON_OPT -t $(printf %q "$TITLE") $(printf %q "$TAG") $(printf %q "$BODY_TEXT")" 2>/dev/null && exit 0 || true
     fi
 
     cmd notification post -S bigtext -t "$TITLE" "$TAG" "$BODY_TEXT" 2>/dev/null && exit 0 || true
     echo "[agy-notify] notification queued: $TITLE - $MESSAGE"
 
 elif [ "$CMD" = "cancel" ]; then
+    GATEWAY_PORT="${AGY_GATEWAY_PORT:-45160}"
+    python3 -c "
+import urllib.request, json, sys
+data = json.dumps({'command': 'notify', 'payload': {'action': 'cancel', 'tag': sys.argv[1]}}).encode('utf-8')
+req = urllib.request.Request('http://127.0.0.1:$GATEWAY_PORT/gateway', data=data, headers={'Content-Type': 'application/json'})
+try:
+    with urllib.request.urlopen(req, timeout=0.8) as resp:
+        pass
+except Exception:
+    pass
+" "$TAG" 2>/dev/null || true
+
     if [ -x "$RISH_BIN" ]; then
-        "$RISH_BIN" -c "cmd notification cancel $(printf %q "$TAG")" 2>/dev/null || true
+        timeout 1 "$RISH_BIN" -c "cmd notification cancel $(printf %q "$TAG")" 2>/dev/null || true
     fi
 
 elif [ "$CMD" = "list" ]; then

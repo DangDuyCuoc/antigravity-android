@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# notify-done - Standardized Android completion notification wrapper.
+
+arg1="$1"
+arg2="$2"
+
+if [ -n "$arg2" ]; then
+    if [ "$arg1" = "Báo cáo Chú Cuội" ] || [ "$arg1" = "Báo cáo" ] || [ -z "$arg1" ]; then
+        title=$(python3 -c "import sys; s=sys.argv[1].split(':')[0].split('-')[0].split('.')[0].strip(); print(s[:40])" "$arg2" 2>/dev/null || echo "Tác vụ hoàn tất")
+        [ -z "$title" ] && title="Tác vụ hoàn tất"
+        msg="$arg2"
+    else
+        title="$arg1"
+        msg="$arg2"
+    fi
+elif [ -n "$arg1" ]; then
+    if [ "$arg1" = "Báo cáo Chú Cuội" ] || [ "$arg1" = "Báo cáo" ]; then
+        title="Tác vụ hoàn tất"
+        msg="Đã hoàn tất yêu cầu"
+    else
+        title=$(python3 -c "import sys; s=sys.argv[1].split(':')[0].split('-')[0].split('.')[0].strip(); print(s[:40])" "$arg1" 2>/dev/null || echo "Tác vụ hoàn tất")
+        msg="$arg1"
+    fi
+else
+    title="Tác vụ hoàn tất"
+    msg="Đã hoàn tất công việc"
+fi
+
+exec agy-notify post -t "$title" -m "$msg" --tag agy-done --channel agy_finished
