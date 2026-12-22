@@ -724,82 +724,54 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
   <!-- Quota & Provider Modal -->
   <div id="quota-modal" class="modal-overlay" onclick="closeQuotaModal(event)">
-    <div class="modal-card" style="max-height:88vh;overflow-y:auto;">
-      <div class="modal-header">
-        <div class="modal-title">⚡ Chọn API Key & Quota Model</div>
+    <div class="modal-card" style="max-height:86vh;overflow-y:auto;padding:14px;">
+      <div class="modal-header" style="margin-bottom:10px;padding-bottom:8px;">
+        <div class="modal-title">Chọn Model &amp; API Key</div>
         <button class="modal-close" onclick="closeQuotaModal(null, true)">✕</button>
       </div>
 
-      <div style="font-size:0.8rem;font-weight:600;color:#94a3b8;margin-bottom:6px;">Chế độ làm việc:</div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;">
-        <button id="mode-btn-fast" type="button" class="provider-btn" style="justify-content:center;padding:8px 10px;" onclick="switchMode('fast')">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px;">
+        <button id="mode-btn-fast" type="button" class="provider-btn" style="justify-content:center;padding:7px 8px;" onclick="switchMode('fast')">
           <div class="provider-btn-main" style="align-items:center;text-align:center;">
             <span class="provider-btn-name">⚡ Nhanh</span>
-            <span class="provider-btn-key">Chat &amp; chạy lệnh</span>
           </div>
         </button>
-        <button id="mode-btn-pro" type="button" class="provider-btn" style="justify-content:center;padding:8px 10px;" onclick="switchMode('pro')">
+        <button id="mode-btn-pro" type="button" class="provider-btn" style="justify-content:center;padding:7px 8px;" onclick="switchMode('pro')">
           <div class="provider-btn-main" style="align-items:center;text-align:center;">
             <span class="provider-btn-name">🧠 Code Pro</span>
-            <span class="provider-btn-key">Sửa code an toàn</span>
           </div>
         </button>
       </div>
 
-      <div style="font-size:0.8rem;font-weight:600;color:#94a3b8;margin-bottom:6px;">Chọn nguồn AI đang dùng:</div>
-      <div id="provider-grid" class="provider-grid"></div>
+      <div id="provider-grid" class="provider-grid" style="margin-bottom:8px;"></div>
 
-      <details style="margin:10px 0 12px;background:rgba(15,23,42,0.7);border:1px solid #334155;border-radius:10px;padding:8px 10px;">
-        <summary style="cursor:pointer;font-size:0.8rem;font-weight:600;color:#38bdf8;user-select:none;">🔑 Thêm / Nâng cấp API Key (tự nhận diện 9 hãng AI)</summary>
-        <div style="margin-top:8px;display:flex;flex-direction:column;gap:7px;">
-          <input id="key-input-val" type="password" autocomplete="off" oninput="previewDetectedProvider()" placeholder="Dán bất kỳ API Key nào (Gemini, OpenAI, Claude, DeepSeek, Groq, Grok, OpenRouter...)" style="background:#0f172a;color:#f8fafc;border:1px solid #475569;border-radius:7px;padding:8px 10px;font-size:0.82rem;">
-          <div id="key-detect-badge" style="font-size:0.76rem;color:#38bdf8;display:none;"></div>
-          <input id="key-model-val" type="text" autocomplete="off" placeholder="Tên model ưu tiên (tùy chọn — bỏ trống tự chọn model tốt nhất)" style="background:#0f172a;color:#f8fafc;border:1px solid #475569;border-radius:7px;padding:7px 9px;font-size:0.82rem;">
-          <button id="key-save-btn" type="button" onclick="verifyAndSaveKey()" style="background:#0284c7;color:#fff;border:none;border-radius:8px;padding:8px;font-size:0.82rem;font-weight:600;cursor:pointer;">🔍 Tự nhận diện, Kiểm tra sống &amp; Lưu Key</button>
-          <div id="key-verify-status" style="font-size:0.78rem;line-height:1.4;display:none;"></div>
+      <details style="margin:6px 0 10px;background:#18181b;border:1px solid #27272a;border-radius:10px;padding:7px 10px;">
+        <summary style="cursor:pointer;font-size:0.8rem;font-weight:600;color:#7dd3fc;user-select:none;">🔑 Thêm / Sửa API Key</summary>
+        <div style="margin-top:8px;display:flex;flex-direction:column;gap:6px;">
+          <input id="key-input-val" type="password" autocomplete="off" oninput="previewDetectedProvider()" placeholder="Dán API Key vào đây..." style="background:#0d0d0e;color:#f4f4f5;border:1px solid #3f3f46;border-radius:8px;padding:7px 10px;font-size:0.82rem;">
+          <div id="key-detect-badge" style="font-size:0.75rem;color:#7dd3fc;display:none;"></div>
+          <input id="key-model-val" type="text" autocomplete="off" placeholder="Model ưu tiên (tùy chọn)" style="background:#0d0d0e;color:#f4f4f5;border:1px solid #3f3f46;border-radius:8px;padding:7px 10px;font-size:0.82rem;">
+          <button id="key-save-btn" type="button" onclick="verifyAndSaveKey()" style="background:#27272a;color:#f4f4f5;border:1px solid #3f3f46;border-radius:8px;padding:7px;font-size:0.81rem;font-weight:600;cursor:pointer;">Kiểm tra &amp; Lưu Key</button>
+          <div id="key-verify-status" style="font-size:0.76rem;line-height:1.4;display:none;"></div>
         </div>
       </details>
 
-      <div class="stat-row">
-        <span class="stat-label">Model hiện tại:</span>
-        <span id="m-active" class="stat-val" style="color:#38bdf8;">-</span>
-      </div>
-      <div class="stat-row">
-        <span class="stat-label">Hạn mức khả dụng:</span>
-        <span id="m-pct" class="stat-val">100%</span>
-      </div>
-      <div class="stat-row">
-        <span class="stat-label">Yêu cầu hôm nay:</span>
-        <span id="m-reqs" class="stat-val">0 / 1500</span>
-      </div>
-      <div class="stat-row">
-        <span class="stat-label">Tổng token đã dùng:</span>
-        <span id="m-tokens" class="stat-val">0</span>
-      </div>
-      <div class="stat-row">
-        <span class="stat-label">Nguồn Key đang dùng:</span>
-        <span id="m-key" class="stat-val">Google Gemini</span>
-      </div>
+      <!-- Hidden stat placeholders for JS compatibility -->
+      <div style="display:none;"><span id="m-active"></span><span id="m-pct"></span><span id="m-reqs"></span><span id="m-tokens"></span><span id="m-key"></span></div>
 
-      <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
-        <span style="font-size:0.82rem;font-weight:600;color:#94a3b8;">Chọn Model (bấm ghim #1):</span>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">
+        <span style="font-size:0.8rem;font-weight:600;color:#a1a1aa;">Chọn Model</span>
         <div style="display:flex;gap:5px;align-items:center;">
-          <button id="reset-models-btn" type="button" onclick="resetProviderModels()" title="Khôi phục danh sách model tuyển chọn chuẩn ban đầu" style="background:#334155;color:#fbbf24;border:1px solid #475569;border-radius:7px;padding:4px 8px;font-size:0.73rem;font-weight:600;cursor:pointer;">↩️ Mặc định</button>
-          <button id="load-models-btn" type="button" onclick="loadAllProviderModels()" style="background:#1e3a5f;color:#38bdf8;border:1px solid #2563eb;border-radius:7px;padding:4px 8px;font-size:0.73rem;font-weight:600;cursor:pointer;">🔄 Tải DS từ hãng</button>
+          <button id="reset-models-btn" type="button" onclick="resetProviderModels()" title="Khôi phục danh sách mặc định" style="background:#27272a;color:#fbbf24;border:1px solid #3f3f46;border-radius:7px;padding:4px 8px;font-size:0.72rem;font-weight:600;cursor:pointer;">↩️ Mặc định</button>
+          <button id="load-models-btn" type="button" onclick="loadAllProviderModels()" style="background:#18181b;color:#7dd3fc;border:1px solid #3f3f46;border-radius:7px;padding:4px 8px;font-size:0.72rem;font-weight:600;cursor:pointer;">🔄 Tải DS</button>
         </div>
       </div>
-      <input id="m-search" type="text" autocomplete="off" oninput="filterModelList()" placeholder="🔍 Tìm nhanh model (vd: claude, gemini, gpt, deepseek)..." style="display:none;width:100%;box-sizing:border-box;margin:6px 0 2px;background:#0f172a;color:#f8fafc;border:1px solid #475569;border-radius:7px;padding:7px 9px;font-size:0.8rem;">
-      <div id="m-load-status" style="font-size:0.74rem;color:#94a3b8;display:none;margin-top:4px;"></div>
-      <div id="m-list" class="models-list"></div>
+      <input id="m-search" type="text" autocomplete="off" oninput="filterModelList()" placeholder="🔍 Tìm model..." style="display:none;width:100%;box-sizing:border-box;margin:4px 0 4px;background:#0d0d0e;color:#f4f4f5;border:1px solid #3f3f46;border-radius:8px;padding:7px 9px;font-size:0.8rem;">
+      <div id="m-load-status" style="font-size:0.73rem;color:#a1a1aa;display:none;margin-bottom:4px;"></div>
+      <div id="m-list" class="models-list" style="max-height:260px;"></div>
 
-      <div class="modal-actions">
-        <button class="reset-btn" onclick="confirmResetQuota()">🔄 Đặt lại bộ đếm ước lượng</button>
-      </div>
-
-      <div class="quota-note">
-        💡 <b>Cách hoạt động của Quota & Failover:</b><br>
-        • Vòng tròn hiển thị <b>ước lượng cục bộ</b> theo số lượt gửi trong ngày.<br>
-        • Khi hết Quota thật (mã <code>429</code>), hệ thống <b>tự động chuyển sang Model dự phòng</b> ngay lập tức và báo rõ trên Timeline.
+      <div class="modal-actions" style="margin-top:10px;">
+        <button class="reset-btn" onclick="confirmResetQuota()">🔄 Đặt lại bộ đếm</button>
       </div>
     </div>
   </div>
