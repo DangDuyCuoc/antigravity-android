@@ -604,6 +604,41 @@ HTML_PAGE = r"""<!DOCTYPE html>
     .provider-btn-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
     .provider-btn-name { font-size: 0.84rem; font-weight: 600; }
     .provider-btn-key { font-family: monospace; font-size: 0.7rem; color: #a1a1aa; }
+
+    /* Workspace Overview & Terminal Bottom Sheet (Antigravity style) */
+    #ws-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.68); z-index: 1500; backdrop-filter: blur(3px); align-items: flex-end; justify-content: center; }
+    #ws-overlay.open { display: flex; }
+    #ws-sheet { width: 100%; max-width: 540px; height: 82vh; background: #111113; border-top: 1px solid #27272a; border-radius: 18px 18px 0 0; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 -12px 40px rgba(0,0,0,0.75); }
+    .ws-handle { width: 38px; height: 4px; background: #3f3f46; border-radius: 99px; margin: 9px auto 4px; flex-shrink: 0; }
+    .ws-topbar { display: flex; align-items: center; justify-content: space-between; padding: 6px 14px 10px; border-bottom: 1px solid rgba(255,255,255,0.06); flex-shrink: 0; }
+    .ws-tabs { display: flex; align-items: center; gap: 6px; }
+    .ws-tab-btn { background: transparent; color: #71717a; border: 1px solid transparent; height: 32px; padding: 0 10px; border-radius: 8px; display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem; font-weight: 600; cursor: pointer; }
+    .ws-tab-btn.active { background: #1e1e22; color: #f4f4f5; border-color: #3f3f46; }
+    .ws-body { flex: 1; overflow-y: auto; padding: 10px 14px 18px; display: flex; flex-direction: column; gap: 14px; }
+    .ws-sec-head { display: flex; align-items: center; gap: 8px; font-size: 0.78rem; font-weight: 600; color: #71717a; margin-bottom: 6px; }
+    .ws-count { background: #1e1e22; color: #a1a1aa; padding: 1px 7px; border-radius: 10px; font-size: 0.7rem; }
+    .ws-list { display: flex; flex-direction: column; gap: 4px; }
+    .ws-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 9px; background: transparent; cursor: pointer; }
+    .ws-row:active { background: #1c1c20; }
+    .ws-row-main { display: flex; align-items: center; gap: 9px; min-width: 0; flex: 1; }
+    .ws-row-name { font-size: 0.84rem; color: #e4e4e7; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ws-row-sub { font-size: 0.72rem; color: #71717a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: monospace; }
+    .ws-kill-btn { background: rgba(239,68,68,0.16); color: #f87171; border: 1px solid rgba(239,68,68,0.35); border-radius: 6px; padding: 3px 8px; font-size: 0.72rem; font-weight: 600; cursor: pointer; flex-shrink: 0; }
+    .ws-file-viewer { display: none; flex-direction: column; flex: 1; overflow: hidden; }
+    .ws-file-viewer.open { display: flex; }
+    .ws-file-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 14px; background: #18181b; border-bottom: 1px solid #27272a; font-size: 0.8rem; color: #7dd3fc; font-family: monospace; gap: 8px; }
+    .ws-file-pre { flex: 1; overflow: auto; padding: 12px 14px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.76rem; line-height: 1.45; color: #d4d4d8; white-space: pre; background: #0b0b0c; }
+    /* Built-in Terminal Tab */
+    #ws-tab-term { display: none; flex-direction: column; flex: 1; overflow: hidden; }
+    #ws-tab-term.active { display: flex; }
+    .term-cwd-bar { display: flex; align-items: center; justify-content: space-between; padding: 6px 12px; background: #18181b; border-bottom: 1px solid #27272a; font-family: monospace; font-size: 0.74rem; color: #7dd3fc; gap: 8px; }
+    #term-output { flex: 1; overflow-y: auto; padding: 10px 12px; background: #09090b; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem; line-height: 1.45; color: #d4d4d8; white-space: pre-wrap; word-break: break-all; }
+    .term-cmd-echo { color: #38bdf8; font-weight: 700; margin-top: 8px; }
+    .term-err { color: #f87171; }
+    .term-input-row { display: flex; align-items: center; gap: 6px; padding: 8px 10px; background: #141416; border-top: 1px solid #27272a; }
+    #term-cmd-input { flex: 1; background: #0d0d0e; color: #f4f4f5; border: 1px solid #3f3f46; border-radius: 8px; padding: 8px 10px; font-family: monospace; font-size: 0.84rem; outline: none; }
+    #term-cmd-input:focus { border-color: #38bdf8; }
+    #term-run-btn { background: #27272a; color: #f4f4f5; border: 1px solid #3f3f46; border-radius: 8px; padding: 8px 12px; font-size: 0.8rem; font-weight: 600; cursor: pointer; }
   </style>
 </head>
 <body>
@@ -648,8 +683,78 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button class="icon-btn" onclick="clearCurrentChat()" title="Xóa nội dung đoạn chat">
         <svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
       </button>
+      <button class="icon-btn" onclick="openWorkspaceSheet('overview')" title="Tổng quan phiên &amp; Terminal">
+        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+      </button>
     </div>
   </header>
+
+  <!-- Workspace Overview & Built-in Terminal Sheet -->
+  <div id="ws-overlay" onclick="if(event.target===this)closeWorkspaceSheet()">
+    <div id="ws-sheet">
+      <div class="ws-handle"></div>
+      <div class="ws-topbar">
+        <div class="ws-tabs">
+          <button id="ws-btn-overview" class="ws-tab-btn active" onclick="switchWsTab('overview')">📋 Tổng quan</button>
+          <button id="ws-btn-term" class="ws-tab-btn" onclick="switchWsTab('term')">&#62;_ Terminal</button>
+        </div>
+        <button class="icon-btn" onclick="closeWorkspaceSheet()" title="Đóng" style="width:30px;height:30px;">✕</button>
+      </div>
+
+      <!-- Tab 1: Overview -->
+      <div id="ws-tab-overview" class="ws-body">
+        <div>
+          <div class="ws-sec-head">Files Changed <span id="ws-files-cnt" class="ws-count">0</span></div>
+          <div id="ws-files-list" class="ws-list"></div>
+        </div>
+        <div>
+          <div class="ws-sec-head">Uploads <span id="ws-uploads-cnt" class="ws-count">0</span></div>
+          <div id="ws-uploads-list" class="ws-list"></div>
+        </div>
+        <div>
+          <div class="ws-sec-head">Background Tasks <span id="ws-tasks-cnt" class="ws-count">0</span></div>
+          <div id="ws-tasks-list" class="ws-list"></div>
+        </div>
+        <div>
+          <div class="ws-sec-head">Terminals <span class="ws-count">1</span></div>
+          <div class="ws-list">
+            <div class="ws-row" onclick="switchWsTab('term')">
+              <div class="ws-row-main">
+                <span style="color:#38bdf8;font-family:monospace;font-weight:700;">&#62;_</span>
+                <div>
+                  <div class="ws-row-name">bash</div>
+                  <div id="ws-term-cwd-preview" class="ws-row-sub">Antigravity Android Shell</div>
+                </div>
+              </div>
+              <span style="color:#71717a;font-size:0.78rem;">Mở ›</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick File Viewer -->
+      <div id="ws-file-viewer" class="ws-file-viewer">
+        <div class="ws-file-head">
+          <span id="ws-file-path" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
+          <button onclick="closeWsFileViewer()" style="background:#27272a;color:#f4f4f5;border:none;border-radius:6px;padding:3px 9px;font-size:0.74rem;cursor:pointer;flex-shrink:0;">← Quay lại</button>
+        </div>
+        <pre id="ws-file-content" class="ws-file-pre"></pre>
+      </div>
+
+      <!-- Tab 2: Built-in Bash Terminal -->
+      <div id="ws-tab-term">
+        <div class="term-cwd-bar">
+          <span id="term-cwd-text" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">~</span>
+          <button onclick="document.getElementById('term-output').innerHTML=''" style="background:none;border:1px solid #3f3f46;color:#a1a1aa;border-radius:6px;padding:2px 7px;font-size:0.7rem;cursor:pointer;">Xóa</button>
+        </div>
+        <div id="term-output">Antigravity Free Shell sẵn sàng. Gõ lệnh bên dưới (hỗ trợ bash, python, git, pkg, ssh, rish)...</div>
+        <div class="term-input-row">
+          <input id="term-cmd-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Nhập lệnh bash (vd: ls -la, pkg list, rish -c id)..." onkeydown="if(event.key==='Enter')runTermCmd()">
+          <button id="term-run-btn" type="button" onclick="runTermCmd()">Chạy</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- Antigravity Handoff Modal -->
   <div id="handoff-modal" style="display:none;position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,0.75);backdrop-filter:blur(4px);align-items:center;justify-content:center;padding:16px;" onclick="if(event.target===this)closeHandoffModal()">
@@ -1099,6 +1204,159 @@ HTML_PAGE = r"""<!DOCTYPE html>
         }
       } catch (e) {
         alert('Lỗi kết nối khi tiếp sức: ' + e);
+      }
+    }
+
+    // ============ WORKSPACE OVERVIEW & BUILT-IN TERMINAL ============
+    function openWorkspaceSheet(tab) {
+      const ov = document.getElementById('ws-overlay');
+      if (!ov) return;
+      ov.classList.add('open');
+      closeWsFileViewer();
+      switchWsTab(tab || 'overview');
+      loadWorkspaceOverview();
+    }
+    function closeWorkspaceSheet() {
+      const ov = document.getElementById('ws-overlay');
+      if (ov) ov.classList.remove('open');
+    }
+    function closeWsFileViewer() {
+      const fv = document.getElementById('ws-file-viewer');
+      const ov = document.getElementById('ws-tab-overview');
+      if (fv) fv.classList.remove('open');
+      if (ov && document.getElementById('ws-btn-overview').classList.contains('active')) {
+        ov.style.display = 'flex';
+      }
+    }
+    function switchWsTab(tab) {
+      const isTerm = (tab === 'term');
+      const bOv = document.getElementById('ws-btn-overview');
+      const bTm = document.getElementById('ws-btn-term');
+      const tOv = document.getElementById('ws-tab-overview');
+      const tTm = document.getElementById('ws-tab-term');
+      const fv = document.getElementById('ws-file-viewer');
+      if (fv) fv.classList.remove('open');
+      if (bOv) bOv.classList.toggle('active', !isTerm);
+      if (bTm) bTm.classList.toggle('active', isTerm);
+      if (tOv) tOv.style.display = isTerm ? 'none' : 'flex';
+      if (tTm) tTm.classList.toggle('active', isTerm);
+      if (isTerm) {
+        const inp = document.getElementById('term-cmd-input');
+        if (inp) setTimeout(() => inp.focus(), 100);
+      }
+    }
+    async function loadWorkspaceOverview() {
+      try {
+        const url = '/api/workspace/overview?session_id=' + encodeURIComponent(currentSessionId || '');
+        const res = await fetch(url);
+        const d = await res.json();
+        const files = d.files_changed || [];
+        const uploads = d.uploads || [];
+        const tasks = d.bg_tasks || [];
+        document.getElementById('ws-files-cnt').textContent = files.length;
+        document.getElementById('ws-uploads-cnt').textContent = uploads.length;
+        document.getElementById('ws-tasks-cnt').textContent = tasks.length;
+        if (d.cwd) {
+          document.getElementById('ws-term-cwd-preview').textContent = d.cwd;
+          document.getElementById('term-cwd-text').textContent = d.cwd;
+        }
+        const fList = document.getElementById('ws-files-list');
+        fList.innerHTML = files.length ? files.map(fp => {
+          const base = fp.split('/').pop();
+          const safe = escapeHtml(fp).replace(/'/g, '&#39;');
+          return `<div class="ws-row" onclick="viewWorkspaceFile('${safe}')">
+            <div class="ws-row-main">
+              <span style="color:#38bdf8;">📄</span>
+              <div style="min-width:0;flex:1;">
+                <div class="ws-row-name">${escapeHtml(base)}</div>
+                <div class="ws-row-sub">${escapeHtml(fp)}</div>
+              </div>
+            </div>
+          </div>`;
+        }).join('') : '<div style="font-size:0.78rem;color:#52525b;padding:4px 10px;">Chưa có tệp nào thay đổi trong phiên này.</div>';
+
+        const uList = document.getElementById('ws-uploads-list');
+        uList.innerHTML = uploads.length ? uploads.map(u => `
+          <div class="ws-row">
+            <div class="ws-row-main">
+              <span>${u.type === 'image' ? '🖼' : '📎'}</span>
+              <div class="ws-row-name">${escapeHtml(u.name || 'Tệp đính kèm')}</div>
+            </div>
+          </div>
+        `).join('') : '<div style="font-size:0.78rem;color:#52525b;padding:4px 10px;">Chưa có ảnh/tệp nào được gửi.</div>';
+
+        const tList = document.getElementById('ws-tasks-list');
+        tList.innerHTML = tasks.length ? tasks.map(t => `
+          <div class="ws-row">
+            <div class="ws-row-main">
+              <span style="color:${t.running ? '#4ade80' : '#71717a'};">●</span>
+              <div style="min-width:0;flex:1;">
+                <div class="ws-row-name">${escapeHtml(t.command || t.id)}</div>
+                <div class="ws-row-sub">${t.running ? 'Đang chạy' : 'Đã dừng'} • PID ${t.pid || '-'}</div>
+              </div>
+            </div>
+            ${t.running ? `<button class="ws-kill-btn" onclick="killBgTaskFromWs('${escapeHtml(t.id)}')">Dừng</button>` : ''}
+          </div>
+        `).join('') : '<div style="font-size:0.78rem;color:#52525b;padding:4px 10px;">Không có tác vụ nền nào đang chạy.</div>';
+      } catch (e) {}
+    }
+    async function viewWorkspaceFile(path) {
+      try {
+        const res = await fetch('/api/workspace/read_file', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path })
+        });
+        const d = await res.json();
+        document.getElementById('ws-tab-overview').style.display = 'none';
+        document.getElementById('ws-file-path').textContent = path;
+        document.getElementById('ws-file-content').textContent = d.ok ? d.content : ('Lỗi: ' + (d.error || 'Không đọc được tệp'));
+        document.getElementById('ws-file-viewer').classList.add('open');
+      } catch (e) {}
+    }
+    async function killBgTaskFromWs(tid) {
+      try {
+        await fetch('/api/tasks/kill', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ task_id: tid })
+        });
+        loadWorkspaceOverview();
+      } catch (e) {}
+    }
+    async function runTermCmd() {
+      const inp = document.getElementById('term-cmd-input');
+      const out = document.getElementById('term-output');
+      const btn = document.getElementById('term-run-btn');
+      if (!inp || !out) return;
+      const cmd = inp.value.trim();
+      if (!cmd) return;
+      inp.value = '';
+      out.innerHTML += `<div class="term-cmd-echo">$ ${escapeHtml(cmd)}</div>`;
+      out.scrollTop = out.scrollHeight;
+      if (btn) { btn.disabled = true; btn.textContent = '...'; }
+      try {
+        const res = await fetch('/api/terminal/exec', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ command: cmd })
+        });
+        const d = await res.json();
+        if (d.cwd) {
+          document.getElementById('term-cwd-text').textContent = d.cwd;
+          document.getElementById('ws-term-cwd-preview').textContent = d.cwd;
+        }
+        if (d.stdout) out.innerHTML += `<div>${escapeHtml(d.stdout)}</div>`;
+        if (d.stderr) out.innerHTML += `<div class="term-err">${escapeHtml(d.stderr)}</div>`;
+        if (!d.stdout && !d.stderr && d.exit_code !== 0) {
+          out.innerHTML += `<div class="term-err">[exit ${d.exit_code}]</div>`;
+        }
+      } catch (e) {
+        out.innerHTML += `<div class="term-err">Lỗi kết nối: ${escapeHtml(e)}</div>`;
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Chạy'; }
+        out.scrollTop = out.scrollHeight;
+        inp.focus();
       }
     }
 
@@ -2919,6 +3177,37 @@ class AgentHandler(BaseHTTPRequestHandler):
         elif self.path == "/api/agy/conversations":
             convs = agy_handoff.list_conversations(limit=15) if agy_handoff else []
             self._send_json({"ok": True, "conversations": convs})
+        elif self.path.startswith("/api/workspace/overview"):
+            from urllib.parse import urlparse, parse_qs
+            qs = parse_qs(urlparse(self.path).query)
+            sid = (qs.get("session_id") or [""])[0] or None
+            sess = session_manager.get_session(sid)
+            files_changed = []
+            uploads = []
+            for m in sess.get("messages", []):
+                for im in (m.get("images") or []):
+                    uploads.append({"type": "image", "name": im.get("name", "Hình ảnh")})
+                if m.get("image"):
+                    uploads.append({"type": "image", "name": m["image"].get("name", "Hình ảnh")})
+                if m.get("file_name"):
+                    uploads.append({"type": "file", "name": m["file_name"]})
+                for st in (m.get("steps") or []):
+                    t = str(st.get("title") or "")
+                    cmd = str(st.get("command") or "")
+                    for raw_s in (t, cmd):
+                        for tok in raw_s.split():
+                            tok_c = tok.strip("\"'`,;:()")
+                            if tok_c.startswith("/") and os.path.isfile(tok_c) and tok_c not in files_changed:
+                                if any(k in t.lower() for k in ("sửa", "ghi", "edit", "write", "tạo")):
+                                    files_changed.append(tok_c)
+            cwd = globals().get("_TERM_CWD") or os.path.expanduser("~")
+            self._send_json({
+                "ok": True,
+                "files_changed": files_changed,
+                "uploads": uploads,
+                "bg_tasks": core.bg_tasks.list_tasks(),
+                "cwd": cwd,
+            })
         elif self.path == "/manifest.json":
             raw = MANIFEST_JSON.encode("utf-8")
             self.send_response(200)
@@ -3028,6 +3317,61 @@ class AgentHandler(BaseHTTPRequestHandler):
 
         elif self.path == "/api/sessions/new":
             self._send_json(session_manager.new_session(data.get("title", "Đoạn chat mới")))
+
+        elif self.path == "/api/workspace/read_file":
+            fpath = str(data.get("path") or "").strip()
+            if not fpath or not os.path.isfile(fpath):
+                self._send_json({"ok": False, "error": "Không tìm thấy tệp."}, code=404)
+                return
+            try:
+                with open(fpath, "r", encoding="utf-8", errors="replace") as f:
+                    content = f.read(24576)
+                self._send_json({"ok": True, "path": fpath, "content": content})
+            except Exception as ex:
+                self._send_json({"ok": False, "error": str(ex)}, code=500)
+
+        elif self.path == "/api/terminal/exec":
+            cmd = str(data.get("command") or "").strip()
+            cwd = globals().get("_TERM_CWD") or os.path.expanduser("~")
+            if not os.path.isdir(cwd):
+                cwd = os.path.expanduser("~")
+            if not cmd:
+                self._send_json({"ok": True, "stdout": "", "stderr": "", "exit_code": 0, "cwd": cwd})
+                return
+            # Handle standalone cd commands so terminal keeps working directory
+            if cmd == "cd" or cmd.startswith("cd "):
+                target_dir = cmd[2:].strip() or os.path.expanduser("~")
+                target_dir = os.path.expandvars(os.path.expanduser(target_dir))
+                if not os.path.isabs(target_dir):
+                    target_dir = os.path.normpath(os.path.join(cwd, target_dir))
+                if os.path.isdir(target_dir):
+                    globals()["_TERM_CWD"] = target_dir
+                    self._send_json({"ok": True, "stdout": "", "stderr": "", "exit_code": 0, "cwd": target_dir})
+                else:
+                    self._send_json({"ok": False, "stdout": "", "stderr": f"cd: {target_dir}: Không tồn tại thư mục", "exit_code": 1, "cwd": cwd})
+                return
+            try:
+                shell_bin = os.path.join(os.environ.get("PREFIX", "/data/user/0/com.agy/files/usr"), "bin", "bash")
+                if not os.path.exists(shell_bin):
+                    shell_bin = "/system/bin/sh"
+                res = subprocess.run(
+                    [shell_bin, "-c", cmd],
+                    cwd=cwd,
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                )
+                self._send_json({
+                    "ok": True,
+                    "stdout": (res.stdout or "")[:20000],
+                    "stderr": (res.stderr or "")[:8000],
+                    "exit_code": res.returncode,
+                    "cwd": cwd,
+                })
+            except subprocess.TimeoutExpired:
+                self._send_json({"ok": False, "stdout": "", "stderr": "Lệnh quá thời gian (30s).", "exit_code": 124, "cwd": cwd})
+            except Exception as ex:
+                self._send_json({"ok": False, "stdout": "", "stderr": str(ex), "exit_code": 1, "cwd": cwd})
 
         elif self.path == "/api/agy/handoff":
             if not agy_handoff:
