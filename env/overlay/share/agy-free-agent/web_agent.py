@@ -758,7 +758,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
           <button type="button" class="term-key-btn" onclick="termHistNav(1)">↓</button>
           <button type="button" class="term-key-btn" onclick="runTermQuick('cd ~')">~</button>
           <button type="button" class="term-key-btn" onclick="runTermQuick('cd /sdcard')">/sdcard</button>
-          <button type="button" class="term-key-btn" onclick="runTermQuick('ls -la')">ls -la</button>
+          <button type="button" class="term-key-btn" onclick="copyTermOutput(this)">📋 Copy</button>
           <button type="button" class="term-key-btn" onclick="runTermQuick('clear')">clear</button>
           <button type="button" class="term-key-btn" style="margin-left:auto;background:#27272a;color:#38bdf8;" onclick="runTermCmd()">↵ Enter</button>
         </div>
@@ -1369,6 +1369,21 @@ HTML_PAGE = r"""<!DOCTYPE html>
       if (!inp) return;
       inp.value = cmd;
       runTermCmd();
+    }
+    function copyTermOutput(btn) {
+      const out = document.getElementById('term-output');
+      const txt = out ? (out.innerText || out.textContent || '').trim() : '';
+      if (!txt) return;
+      const done = () => {
+        if (btn) { const old = btn.textContent; btn.textContent = '✅ Đã copy'; setTimeout(() => { btn.textContent = old; }, 1200); }
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(done).catch(() => {
+          const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); done();
+        });
+      } else {
+        const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); done();
+      }
     }
     async function runTermCmd() {
       const inp = document.getElementById('term-cmd-input');
@@ -3389,22 +3404,6 @@ class AgentHandler(BaseHTTPRequestHandler):
             if not cmd:
                 self._send_json({"ok": True, "stdout": "", "stderr": "", "exit_code": 0, "cwd": cwd})
                 return
-            _dir_aliases = {
-                "docs": "/storage/emulated/0/Documents",
-                "bk": "/sdcard/Backup",
-                "cms": "/storage/emulated/0/Documents/ChanTamCMS",
-                "fleet": "/storage/emulated/0/Documents/ChanTamFleet",
-                "cinema": "/storage/emulated/0/Documents/P606Cinema",
-                "agy-dir": os.path.expanduser("~/.gemini/config/AIAgent"),
-            }
-            if cmd in _dir_aliases:
-                cmd = f"cd {_dir_aliases[cmd]}"
-            elif cmd == "ll" or cmd.startswith("ll "):
-                cmd = "ls -la" + cmd[2:]
-            elif cmd == "cms-run":
-                cmd = "cd /storage/emulated/0/Documents/ChanTamCMS && php -S 127.0.0.1:8000 router.php"
-            elif cmd == "fleet-run":
-                cmd = "cd /storage/emulated/0/Documents/ChanTamFleet && bash server.sh"
             # Handle standalone cd commands so terminal keeps working directory
             if cmd == "cd" or cmd.startswith("cd "):
                 target_dir = cmd[2:].strip() or os.path.expanduser("~")
@@ -3426,7 +3425,7 @@ class AgentHandler(BaseHTTPRequestHandler):
                     cwd=cwd,
                     capture_output=True,
                     text=True,
-                    timeout=30,
+                    timeout=300,
                 )
                 self._send_json({
                     "ok": True,
@@ -3436,7 +3435,7 @@ class AgentHandler(BaseHTTPRequestHandler):
                     "cwd": cwd,
                 })
             except subprocess.TimeoutExpired:
-                self._send_json({"ok": False, "stdout": "", "stderr": "Lệnh quá thời gian (30s).", "exit_code": 124, "cwd": cwd})
+                self._send_json({"ok": False, "stdout": "", "stderr": "Lệnh quá thời gian (300s).", "exit_code": 124, "cwd": cwd})
             except Exception as ex:
                 self._send_json({"ok": False, "stdout": "", "stderr": str(ex), "exit_code": 1, "cwd": cwd})
 
