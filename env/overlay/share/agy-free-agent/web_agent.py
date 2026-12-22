@@ -3389,6 +3389,22 @@ class AgentHandler(BaseHTTPRequestHandler):
             if not cmd:
                 self._send_json({"ok": True, "stdout": "", "stderr": "", "exit_code": 0, "cwd": cwd})
                 return
+            _dir_aliases = {
+                "docs": "/storage/emulated/0/Documents",
+                "bk": "/sdcard/Backup",
+                "cms": "/storage/emulated/0/Documents/ChanTamCMS",
+                "fleet": "/storage/emulated/0/Documents/ChanTamFleet",
+                "cinema": "/storage/emulated/0/Documents/P606Cinema",
+                "agy-dir": os.path.expanduser("~/.gemini/config/AIAgent"),
+            }
+            if cmd in _dir_aliases:
+                cmd = f"cd {_dir_aliases[cmd]}"
+            elif cmd == "ll" or cmd.startswith("ll "):
+                cmd = "ls -la" + cmd[2:]
+            elif cmd == "cms-run":
+                cmd = "cd /storage/emulated/0/Documents/ChanTamCMS && php -S 127.0.0.1:8000 router.php"
+            elif cmd == "fleet-run":
+                cmd = "cd /storage/emulated/0/Documents/ChanTamFleet && bash server.sh"
             # Handle standalone cd commands so terminal keeps working directory
             if cmd == "cd" or cmd.startswith("cd "):
                 target_dir = cmd[2:].strip() or os.path.expanduser("~")
