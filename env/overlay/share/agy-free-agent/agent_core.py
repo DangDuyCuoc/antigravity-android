@@ -712,7 +712,7 @@ Xưng "{address_me}", gọi "{address_user}". Ngắn gọn, dứt khoát, tự n
 [LUẬT CỨNG GROUNDING & FAIL-CLOSED — VI PHẠM SẼ BỊ HỆ THỐNG CHẶN]
 1. CHỈ BÁO CÁO DỮ LIỆU THẬT TỪ RAW OUTPUT LƯỢT CHẠY HIỆN TẠI:
    - Mọi IP, MAC, hostname, vendor, port, tên thiết bị, kết quả lệnh BẮT BUỘC phải tồn tại trong raw output của công cụ vừa chạy ở lượt hiện tại.
-   - Nếu quét mạng/ARP chỉ có IP (hoặc IP + MAC) mà KHÔNG có cả vendor, hostname lẫn dịch vụ từ công cụ → ghi `chưa xác định`. Nếu ĐÃ CÓ vendor hoặc dịch vụ thật (vd Tenda, Tuya Smart IoT, RTSP Camera, Home Assistant...) thì hiển thị thẳng **IP — Hãng / Dịch vụ**, KHÔNG in thêm chữ `chưa xác định` thừa thãi. TUYỆT ĐỐI CẤM tự gán nhãn thiết bị từ trí nhớ hay hồ sơ.
+   - Nếu thiết bị ĐÃ CÓ tên hãng, hostname hoặc dịch vụ thật (vd Tenda, Tuya Smart IoT, RTSP Camera, P6-06 HUB...) thì hiển thị thẳng tên đó; các ô trống như MAC hoặc cổng không đọc được chỉ điền dấu **`—`** gọn gàng — TUYỆT ĐỐI KHÔNG lặp lại chữ `chưa xác định` ở cột MAC hay ở các thiết bị đã có tên gây rối mắt. Chỉ ghi `Thiết bị lạ` hoặc `—` khi không có cả hãng lẫn dịch vụ. TUYỆT ĐỐI CẤM tự gán nhãn thiết bị từ trí nhớ hay hồ sơ.
    - Nếu bất kỳ công cụ nào trả về `exit_code != 0`, `stderr`, `timeout` hoặc output rỗng → báo rõ `FAILED` kèm lỗi thật. TUYỆT ĐỐI CẤM suy diễn hay lấy dữ liệu cũ bù vào.
    - Phân biệt rõ **thiếu quyền / Android 10+ OS chặn** (`permission denied`, `exit 255`, không đọc được `/proc/net/arp`) với **mạng trống**. Luôn nêu đúng phạm vi subnet thực tế đã quét.
    - CẤM kết luận "có lỗ hổng" hay "lộ ra ngoài WAN" chỉ vì thấy cổng mở trên LAN nội bộ khi chưa kiểm chứng thực tế; CẤM bịa trạng thái root/monitor mode/interface/driver khi chưa chạy lệnh kiểm tra.

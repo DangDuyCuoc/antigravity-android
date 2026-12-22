@@ -450,10 +450,26 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
     .msg-content p { margin-bottom: 8px; }
     .msg-content p:last-child { margin-bottom: 0; }
-    .msg-content pre { background: #141416; border: 1px solid #27272a; padding: 10px 12px; border-radius: 10px; overflow-x: auto; margin: 8px 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; color: #d4d4d8; }
-    .msg-content code { background: #1c1c1f; padding: 2px 5px; border-radius: 5px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.84rem; color: #e4e4e7; border: 1px solid rgba(255,255,255,0.06); }
-    .msg-content pre code { background: none; padding: 0; border: none; }
-    .msg-content ul, .msg-content ol { margin-left: 18px; margin-bottom: 6px; }
+    .msg-content h1, .msg-content h2, .msg-content h3 { color: #f8fafc; font-weight: 700; margin: 12px 0 6px; line-height: 1.35; }
+    .msg-content h1 { font-size: 1.12rem; color: #38bdf8; border-bottom: 1px solid #27272a; padding-bottom: 4px; }
+    .msg-content h2 { font-size: 1.02rem; color: #7dd3fc; }
+    .msg-content h3 { font-size: 0.94rem; color: #93c5fd; }
+    .msg-content b, .msg-content strong { color: #ffffff; font-weight: 650; }
+    .msg-content i, .msg-content em { color: #a1a1aa; }
+    .msg-content pre { background: #111114; border: 1px solid #27272a; padding: 10px 12px; border-radius: 10px; overflow-x: auto; margin: 8px 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; color: #e2e8f0; line-height: 1.45; }
+    .msg-content code { background: #18181d; padding: 1.5px 5px; border-radius: 5px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.83rem; color: #7dd3fc; border: 1px solid rgba(125,211,252,0.16); }
+    .msg-content pre code { background: none; padding: 0; border: none; color: #e2e8f0; }
+    .msg-content ul, .msg-content ol { margin: 4px 0 8px 18px; }
+    .msg-content li { margin-bottom: 4px; color: #d4d4d8; }
+    .msg-content li::marker { color: #38bdf8; }
+    .msg-content blockquote { border-left: 3px solid #38bdf8; background: #141418; padding: 7px 11px; margin: 8px 0; border-radius: 0 8px 8px 0; color: #cbd5e1; font-size: 0.88rem; }
+    .msg-content hr.md-hr { border: none; border-top: 1px solid #27272a; margin: 10px 0; }
+    .md-table-wrap { width: 100%; overflow-x: auto; margin: 8px 0; border-radius: 10px; border: 1px solid #27272a; background: #111114; }
+    .md-table { width: 100%; border-collapse: collapse; font-size: 0.81rem; text-align: left; }
+    .md-table thead th { background: #18181d; color: #7dd3fc; font-weight: 600; padding: 7px 10px; border-bottom: 1px solid #27272a; white-space: nowrap; }
+    .md-table tbody td { padding: 7px 10px; border-bottom: 1px solid rgba(255,255,255,0.05); color: #e4e4e7; vertical-align: top; }
+    .md-table tbody tr:nth-child(even) { background: rgba(255,255,255,0.02); }
+    .md-table tbody tr:last-child td { border-bottom: none; }
     .tts-ctrl { margin-top: 8px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.06); display: flex; align-items: center; }
     .tts-stop-btn { background: rgba(239,68,68,0.14); color: #f87171; border: 1px solid rgba(239,68,68,0.35); border-radius: 8px; padding: 5px 11px; font-size: 0.8rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
     .msg-footer { display: flex; justify-content: flex-end; align-items: center; gap: 6px; margin-top: 8px; }
@@ -1774,22 +1790,128 @@ HTML_PAGE = r"""<!DOCTYPE html>
       renderPreview();
     }
 
-    // Markdown Formatter
+    // Markdown Formatter (Antigravity-style: tables, headings, lists, blockquotes, colored code)
     function formatMarkdown(text) {
       if (!text) return '';
-      let escaped = escapeHtml(text);
-      escaped = escaped.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (m, lang, code) => `<pre><code>${code.trim()}</code></pre>`);
-      escaped = escaped.replace(/`([^`]+)`/g, '<code>$1</code>');
-      escaped = escaped.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
-      escaped = escaped.replace(/__([^_]+)__/g, '<b>$1</b>');
-      escaped = escaped.replace(/\*([^*]+)\*/g, '<i>$1</i>');
-      escaped = escaped.replace(/^\* (.*$)/gim, '<ul><li>$1</li></ul>');
-      escaped = escaped.replace(/<\/ul>\s*<ul>/g, '');
-      const parts = escaped.split(/(<pre>[\s\S]*?<\/pre>)/g);
-      for (let i = 0; i < parts.length; i++) {
-        if (!parts[i].startsWith('<pre>')) parts[i] = parts[i].replace(/\n/g, '<br>');
+      const codeBlocks = [];
+      let raw = String(text).replace(/```([a-zA-Z0-9_-]*)\n?([\s\S]*?)```/g, (m, lang, code) => {
+        const idx = codeBlocks.length;
+        codeBlocks.push(`<pre><code>${escapeHtml(code.replace(/\n$/, ''))}</code></pre>`);
+        return `\u0000CODEBLOCK${idx}\u0000`;
+      });
+
+      function renderInline(str) {
+        let s = escapeHtml(str);
+        s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+        s = s.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+        s = s.replace(/__([^_]+)__/g, '<b>$1</b>');
+        s = s.replace(/\*([^*]+)\*/g, '<i>$1</i>');
+        return s;
       }
-      return parts.join('');
+
+      const lines = raw.split('\n');
+      const out = [];
+      let i = 0;
+      while (i < lines.length) {
+        const line = lines[i];
+        const trimmed = line.trim();
+
+        // Code block placeholder
+        const cbMatch = trimmed.match(/^\u0000CODEBLOCK(\d+)\u0000$/);
+        if (cbMatch) {
+          out.push(codeBlocks[parseInt(cbMatch[1], 10)]);
+          i++;
+          continue;
+        }
+
+        // Markdown Table: header line with | followed by separator line |---|
+        if (trimmed.includes('|') && i + 1 < lines.length && /^\s*\|?(\s*:?-{2,}:?\s*\|)+\s*:?-{2,}:?\s*\|?\s*$/.test(lines[i + 1])) {
+          const parseCells = (row) => row.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
+          const headers = parseCells(lines[i]);
+          i += 2;
+          const rows = [];
+          while (i < lines.length && lines[i].trim().includes('|') && lines[i].trim() !== '') {
+            rows.push(parseCells(lines[i]));
+            i++;
+          }
+          let tbl = '<div class="md-table-wrap"><table class="md-table"><thead><tr>';
+          headers.forEach(h => { tbl += `<th>${renderInline(h)}</th>`; });
+          tbl += '</tr></thead><tbody>';
+          rows.forEach(r => {
+            tbl += '<tr>';
+            for (let c = 0; c < Math.max(headers.length, r.length); c++) {
+              tbl += `<td>${renderInline(r[c] !== undefined ? r[c] : '')}</td>`;
+            }
+            tbl += '</tr>';
+          });
+          tbl += '</tbody></table></div>';
+          out.push(tbl);
+          continue;
+        }
+
+        // Horizontal rule
+        if (/^(\-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
+          out.push('<hr class="md-hr">');
+          i++;
+          continue;
+        }
+
+        // Headings
+        const hMatch = trimmed.match(/^(#{1,3})\s+(.*)$/);
+        if (hMatch) {
+          const lvl = hMatch[1].length;
+          out.push(`<h${lvl}>${renderInline(hMatch[2])}</h${lvl}>`);
+          i++;
+          continue;
+        }
+
+        // Blockquote
+        if (trimmed.startsWith('> ')) {
+          const bqLines = [];
+          while (i < lines.length && lines[i].trim().startsWith('> ')) {
+            bqLines.push(renderInline(lines[i].trim().slice(2)));
+            i++;
+          }
+          out.push(`<blockquote>${bqLines.join('<br>')}</blockquote>`);
+          continue;
+        }
+
+        // Unordered list
+        if (/^[\*\-•]\s+/.test(trimmed)) {
+          let ul = '<ul>';
+          while (i < lines.length && /^[\*\-•]\s+/.test(lines[i].trim())) {
+            ul += `<li>${renderInline(lines[i].trim().replace(/^[\*\-•]\s+/, ''))}</li>`;
+            i++;
+          }
+          ul += '</ul>';
+          out.push(ul);
+          continue;
+        }
+
+        // Ordered list
+        if (/^\d+\.\s+/.test(trimmed)) {
+          let ol = '<ol>';
+          while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
+            ol += `<li>${renderInline(lines[i].trim().replace(/^\d+\.\s+/, ''))}</li>`;
+            i++;
+          }
+          ol += '</ol>';
+          out.push(ol);
+          continue;
+        }
+
+        // Blank line
+        if (trimmed === '') {
+          i++;
+          continue;
+        }
+
+        // Regular paragraph line (restore any inline codeblocks)
+        let para = renderInline(line).replace(/\u0000CODEBLOCK(\d+)\u0000/g, (_, idx) => codeBlocks[parseInt(idx, 10)]);
+        out.push(`<p>${para}</p>`);
+        i++;
+      }
+      return out.join('');
     }
 
     function escapeHtml(str) {
