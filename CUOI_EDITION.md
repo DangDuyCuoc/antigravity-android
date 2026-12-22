@@ -47,7 +47,7 @@
   - Theo dõi `MutationObserver` + `task_status.json` + sự kiện `visibilitychange` / `agy:host-resume`.
   - Tự động reload WebView nếu phát hiện stream bị Android đóng băng sau khi chạy nền (>12s) hoặc backend đã báo xong mà UI vẫn kẹt `Working` (tuyệt đối bỏ qua nếu người dùng đang gõ chữ).
 
-### E. Tích hợp Dual-Engine AI Free & Tiếp sức khi hết Quota (`v2.4.4`)
+### E. Tích hợp Dual-Engine AI Free & Tiếp sức khi hết Quota (`v2.4.4` -> `v2.4.5` cập nhật lõi `autonomous_engine.py` & `web_agent.py` mới nhất)
 - **`app/src/main/java/com/agy/ui/webview/FreeAgentHost.java`** & **`MainActivity.java`**:
   - Tích hợp WebView thứ 2 (lazy-init) chạy `AIAgent` nội bộ trên `http://127.0.0.1:5050` bằng `python3` của Antigravity (không cần Termux).
   - Nút nổi kéo thả được (**`⚡ Free`** ↔ **`✦ AGY`**) chuyển đổi tức thì giữa Google Core và Free AI Agent mà giữ nguyên 100% trạng thái cả hai bên; nhấn giữ để tải lại Free AI Agent.
