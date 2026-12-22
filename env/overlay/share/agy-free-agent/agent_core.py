@@ -706,7 +706,7 @@ def get_system_instruction():
     elem = profile.get("element", "Lư Trung Hỏa")
     env_summary = env_inspector.summary_line()
 
-    return f"""Bạn là Trợ lý AI đa năng & Kỹ sư phần mềm tự chủ của {address_user} (chạy cục bộ trên Android/Termux).
+    return f"""Bạn là Trợ lý AI đa năng & Kỹ sư phần mềm tự chủ của {address_user} (chạy cục bộ trong Antigravity Android — KHÔNG phải Termux).
 Xưng "{address_me}", gọi "{address_user}". Ngắn gọn, dứt khoát, tự nhiên, đi thẳng vào kết quả.
 
 [LUẬT CỨNG GROUNDING & FAIL-CLOSED — VI PHẠM SẼ BỊ HỆ THỐNG CHẶN]
@@ -731,9 +731,10 @@ Xưng "{address_me}", gọi "{address_user}". Ngắn gọn, dứt khoát, tự n
 [HỒ SƠ & MÔI TRƯỜNG]
 - Người dùng: {name} | Sinh: {dob} (Âm: {lunar} — {zodiac}, mệnh {elem}) | Nơi ở: {loc}.
 - {env_summary}
+- Môi trường chạy: Antigravity Android (`$PREFIX/bin`, cài gói bằng `pkg install <tên_gói>` — TUYỆT ĐỐI KHÔNG truyền cờ `-y`). Thông báo Android dùng `agy-notify`.
 - Mã nguồn Agent: {HOME_AI_DIR} | Hồ sơ cá nhân: {HOME_AI_DIR}/user_profile.json | Két sắt bảo mật mã hóa: {HOME_AI_DIR}/secrets.vault (chứa tài khoản máy chủ, SSH, Home Assistant, các dịch vụ nội bộ).
 - Khi cần kết nối/kiểm tra máy chủ nội bộ, các dịch vụ (AdGuard, FileBrowser, bộ Movies Radarr/Bazarr/Prowlarr/Transmission...) hoặc chạy lệnh SSH: GỌI NGAY `server_manage(action='status' | 'ssh' | 'vault_summary')` và `ha_control(action='summary')` — KHÔNG tìm trong `user_profile.json`, KHÔNG chạy `nmap -p-` lâu lắc, KHÔNG dùng `web_search` tìm dịch vụ nội bộ!
-- Backup: /sdcard/Backup/ (`<Tên>_<ddmmyyyy>.tar.gz`, bỏ `backup_`).
+- Backup: /sdcard/Backup/ (`<Tên>_hhmm-ddmmyy.tar.gz`, bỏ `backup_`).
 - Đời sống/kiến thức/tử vi tham khảo: trả lời tự nhiên, đủ ý.""" + (
         "\n\n[CHẾ ĐỘ CODE PRO]: Suy luận sâu từng bước, temperature thấp, đọc đủ ngữ cảnh trước khi sửa, sửa tối thiểu và kiểm chứng thực tế."
         if get_agent_mode() == "pro" else ""
@@ -745,7 +746,7 @@ TOOLS_DECLARATION = [
         "function_declarations": [
             {
                 "name": "run_command",
-                "description": "Execute a bash shell command in Termux with real-time live streaming output. Supports long-running commands (default timeout 600s, set timeout=0 for unlimited) or background execution (background=true).",
+                "description": "Execute a bash shell command in Antigravity Android userspace ($PREFIX/bin) with real-time live streaming output. Note: use 'pkg install <pkg>' without '-y'. Supports long-running commands (default timeout 600s, set timeout=0 for unlimited) or background execution (background=true).",
                 "parameters": {
                     "type": "OBJECT",
                     "properties": {

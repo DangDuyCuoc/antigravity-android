@@ -386,19 +386,16 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
     /* Top Header — Antigravity exact layout */
     header { background-color: #0d0d0e; padding: 10px 14px; height: 50px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,0.06); z-index: 10; flex-shrink: 0; }
-    .header-left { display: flex; align-items: center; gap: 10px; }
-    .menu-btn { background: none; border: none; color: #e4e4e7; cursor: pointer; padding: 4px; display: flex; align-items: center; gap: 8px; border-radius: 8px; }
+    .header-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; padding-right: 8px; }
+    .menu-btn { background: none; border: none; color: #e4e4e7; cursor: pointer; padding: 4px; display: flex; align-items: center; gap: 9px; border-radius: 8px; min-width: 0; max-width: 100%; }
     .menu-btn:active { background: rgba(255,255,255,0.08); }
-    .agy-logo-svg { width: 22px; height: 22px; display: block; }
-    .free-pill-tag { font-size: 0.7rem; font-weight: 600; color: #a1a1aa; background: #18181b; border: 1px solid #27272a; padding: 2px 7px; border-radius: 10px; letter-spacing: 0.2px; }
+    .agy-logo-svg { width: 22px; height: 22px; display: block; flex-shrink: 0; }
+    .active-chat-title { font-size: 0.92rem; font-weight: 500; color: #e4e4e7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-    .header-actions { display: flex; align-items: center; gap: 6px; }
+    .header-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
     .icon-btn { background: none; border: none; color: #a1a1aa; width: 34px; height: 34px; border-radius: 8px; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: background 0.15s, color 0.15s; }
     .icon-btn:active { background: rgba(255,255,255,0.08); color: #f4f4f5; }
     .icon-btn svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-    .notif-btn { background: none; border: none; font-size: 1rem; cursor: pointer; width: 34px; height: 34px; border-radius: 8px; color: #71717a; display: flex; align-items: center; justify-content: center; transition: color 0.15s, background 0.15s; }
-    .notif-btn.active { color: #e4e4e7; }
-    .notif-btn:active { background: rgba(255,255,255,0.08); }
     .clear-btn { display: none; }
 
     /* Auto Handoff Banner */
@@ -625,14 +622,13 @@ HTML_PAGE = r"""<!DOCTYPE html>
     <div class="header-left">
       <button class="menu-btn" onclick="toggleSidebar(true)" aria-label="Mở danh sách cuộc trò chuyện">
         <svg class="agy-logo-svg" viewBox="0 0 24 24"><defs><linearGradient id="agG2" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#38bdf8"/><stop offset="50%" stop-color="#6366f1"/><stop offset="100%" stop-color="#f43f5e"/></linearGradient></defs><path d="M12 3L4.5 20.5h3.2l1.6-4h5.4l1.6 4h3.2L12 3zm-1.5 10.5L12 9.4l1.5 4.1h-3z" fill="url(#agG2)"/></svg>
-        <span class="free-pill-tag">Free</span>
+        <span id="active-chat-title" class="active-chat-title">Đoạn chat mới</span>
       </button>
     </div>
     <div class="header-actions">
       <button class="icon-btn" onclick="startNewChat()" title="Đoạn chat mới">
         <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
       </button>
-      <button id="notif-btn" class="notif-btn" onclick="toggleNotifPermission()" title="Bật/Tắt thông báo khi xong việc">🔔</button>
       <button class="icon-btn" onclick="openQuotaModal()" title="Cài đặt Model & API Key">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
       </button>
@@ -688,15 +684,15 @@ HTML_PAGE = r"""<!DOCTYPE html>
   <!-- Bottom Composer — Antigravity 2-row rounded card -->
   <div class="composer-wrap">
     <div id="plus-menu">
-      <button type="button" class="plus-menu-item" onclick="togglePlusMenu(false);document.getElementById('file-input').click()">📎 Đính kèm tệp / ảnh</button>
-      <button type="button" class="plus-menu-item" onclick="togglePlusMenu(false);document.getElementById('camera-input').click()">📷 Chụp ảnh trực tiếp</button>
+      <button type="button" class="plus-menu-item" onclick="document.getElementById('image-input').click();setTimeout(()=>togglePlusMenu(false),60)">🖼 Chọn ảnh từ thư viện</button>
+      <button type="button" class="plus-menu-item" onclick="document.getElementById('file-input').click();setTimeout(()=>togglePlusMenu(false),60)">📎 Đính kèm tệp bất kỳ</button>
       <button type="button" class="plus-menu-item" onclick="togglePlusMenu(false);openHandoffModal()">⚡ Tiếp sức từ Antigravity</button>
       <button type="button" class="plus-menu-item" onclick="togglePlusMenu(false);clearCurrentChat()" style="color:#f87171;">🗑 Xóa nội dung đoạn chat</button>
     </div>
 
     <div id="input-form">
-      <input type="file" id="file-input" accept="application/octet-stream" multiple style="display:none;" onchange="handleFile(event)">
-      <input type="file" id="camera-input" accept="image/*" capture="environment" style="display:none;" onchange="handleFile(event)">
+      <input type="file" id="image-input" accept="image/*" multiple style="display:none;" onchange="handleFile(event)">
+      <input type="file" id="file-input" accept="*/*" multiple style="display:none;" onchange="handleFile(event)">
       <textarea id="user-input" rows="1" placeholder="Ask anything, @ to mention, / for actions"></textarea>
       <div class="composer-toolbar">
         <div class="composer-left">
@@ -1229,6 +1225,10 @@ HTML_PAGE = r"""<!DOCTYPE html>
     function renderSessionData(sessionData) {
       chatBox.innerHTML = '';
       currentSessionId = sessionData.id;
+      const titleEl = document.getElementById('active-chat-title');
+      if (titleEl) {
+        titleEl.textContent = sessionData.title || 'Đoạn chat mới';
+      }
       if (sessionData.messages && sessionData.messages.length > 0) {
         sessionData.messages.forEach(renderSingleMessage);
       }
@@ -1923,31 +1923,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       setTimeout(speakNext, 60);
     }
 
-    // Standard Android PWA Notifications (không dùng Web Audio / HTML5 Audio để không làm nhỏ nhạc YouTube)
-    function updateNotifBtn() {
-      const btn = document.getElementById('notif-btn');
-      if (!btn) return;
-      if ('Notification' in window && Notification.permission === 'granted') {
-        btn.classList.add('active');
-        btn.title = 'Thông báo: ĐANG BẬT';
-      } else {
-        btn.classList.remove('active');
-        btn.title = 'Nhấn để bật thông báo khi xong việc';
-      }
-    }
-
-    function toggleNotifPermission() {
-      if (!('Notification' in window)) { alert('Trình duyệt không hỗ trợ Web Notification.'); return; }
-      if (Notification.permission === 'granted') {
-        if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
-        notifyTaskComplete('Thông báo đang hoạt động bình thường!');
-        return;
-      }
-      Notification.requestPermission().then(perm => {
-        updateNotifBtn();
-        if (perm === 'granted') notifyTaskComplete('Đã kích hoạt thông báo nền thành công!');
-      });
-    }
+    // Thông báo Android chạy native qua agy-notify ở backend (đã bỏ nút chuông Web Notification thừa)
 
     const swWatchedRuns = new Set();
     const swNotifiedRuns = new Set();
@@ -2324,7 +2300,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
     // Send Message via Resilient SSE Stream (hỗ trợ chạy song song nhiều đoạn chat cùng lúc)
     async function handleSend() {
       if ('Notification' in window && Notification.permission === 'default') {
-        try { Notification.requestPermission().then(updateNotifBtn); } catch(e) {}
+        // Native agy-notify handles Android notifications
       }
 
       const text = userInput.value.trim();
@@ -2426,7 +2402,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
     // Initial load
     fetch('/status').then(r => r.json()).then(updateQuotaUI).catch(()=>{});
     loadActiveSession();
-    updateNotifBtn();
+    // Boot complete
     if ('speechSynthesis' in window) {
       window.speechSynthesis.onvoiceschanged = () => {};
     }
