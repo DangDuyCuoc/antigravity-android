@@ -2476,24 +2476,26 @@ def server_manage(action="status", command="", vault_data=None, query="", tmdb_i
                 srv_label = picked["server_name"]
                 m_title = picked["title"]
                 m_year = picked["year"]
+                # Làm sạch tên phim: loại bỏ ký tự đặc biệt, thay khoảng trắng bằng dấu gạch ngang, giữ lại ký tự an toàn
+                import unicodedata
+                def slugify(value):
+                    value = unicodedata.normalize('NFKD', str(value)).encode('ascii', 'ignore').decode('ascii')
+                    value = re.sub(r'[^\w\s-]', '', value).strip().lower()
+                    return re.sub(r'[-\s]+', '-', value)
+                
+                clean_title = slugify(f"{m_title} {m_year}")
                 safe_name = re.sub(r'[\\/:*?"<>|]+', "", f"{m_title} ({m_year}) [{srv_label} FHD]").strip()
                 dest_dir = str(download_dir or "/home/storage/data/media/movies").rstrip("/")
-                out_file = f"{dest_dir}/{safe_name}.mp4"
+                movie_dir = f"{dest_dir}/{safe_name}"
+                out_file = f"{movie_dir}/{safe_name}.mp4"
                 log_file = f"/tmp/vn_dl_{re.sub(r'[^a-zA-Z0-9_-]', '_', slug)}.log"
 
-                if not ssh_pw or not shutil.which("ssh") or not shutil.which("sshpass"):
-                    return {
-                        "source": picked["source"],
-                        "ready_m3u8": m3u8,
-                        "title": m_title,
-                        "server": srv_label,
-                        "target_file": out_file,
-                        "error": "Termux thiếu ssh/sshpass để kích hoạt tải trực tiếp trên server."
-                    }
+                if not ssh_pw:
+                    return {"error": "Thiếu mật khẩu SSH trong secrets.vault."}
 
                 remote_cmd = (
                     f"command -v ffmpeg >/dev/null 2>&1 || {{ echo 'NO_FFMPEG'; exit 12; }}; "
-                    f"mkdir -p {json.dumps(dest_dir)} && "
+                    f"mkdir -p {json.dumps(movie_dir)} && "
                     f"nohup ffmpeg -y -i {json.dumps(m3u8)} -c copy -bsf:a aac_adtstoasc {json.dumps(out_file)} > {json.dumps(log_file)} 2>&1 < /dev/null & "
                     f"echo PID=$!"
                 )

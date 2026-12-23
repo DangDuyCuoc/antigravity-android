@@ -55,6 +55,11 @@
   - Tự động bung sang `~/.gemini/config/AIAgent/` nếu chưa có (ưu tiên giữ nguyên bản tùy biến & `secrets.vault` trên máy người dùng).
   - Bổ sung **`agy_handoff.py`** và nút **`⚡ Tiếp sức`** đọc trực tiếp `transcript.jsonl` + artifacts mới nhất của Antigravity để AI Free (Groq, OpenRouter, Gemini Free, Cerebras, Nvidia NIM...) làm tiếp đúng chỗ đang dang dở khi Gemini hết quota.
 
+### F. Đồng bộ toàn diện Dual-Engine & Fix Terminal gốc (`v2.4.6`)
+- **`CoreEnvironment.java`**: Ưu tiên `runtime/bin/bash` bridge làm `$SHELL` cho `language_server` PTY, sửa dứt điểm lỗi `Connection lost. Reconnecting...` của Terminal gốc.
+- **`FreeAgentHost.java`**: Đồng bộ trọn bộ biến môi trường Antigravity (`OPENSSL_CONF`, `SSL_CERT_FILE`, `CURL_CA_BUNDLE`, `GIT_CONFIG_NOSYSTEM`, `runtime/bin` trong `PATH`) và rút gọn màn hình chờ 1 dòng `(Port 5050)`.
+- **`env/overlay/share/agy-free-agent/`**: Giao diện tối Antigravity chuẩn, bảng Markdown có màu, Lightbox bấm xem ảnh phóng to, bảng Tổng quan phiên + Terminal `>_` kiểu Termux (nút `Copy`, timeout 300s), thông báo native `agy-notify` trên SSE stream.
+
 ---
 
 ## 3. Lưu ý QUAN TRỌNG cho AI khi sửa code & build bản mới
