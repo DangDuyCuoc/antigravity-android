@@ -1,0 +1,284 @@
+#!/data/user/0/com.agy/files/usr/bin/python3
+# -*- coding: utf-8 -*-
+"""Bộ lệnh quản trị & cứu hộ nhanh 'ai' cho Free AI Agent."""
+
+import os
+import re
+import sys
+import time
+import signal
+import shutil
+import datetime
+import py_compile
+import subprocess
+import urllib.request
+
+HOME = os.environ.get("HOME") or os.path.expanduser("~")
+PREFIX = os.environ.get("PREFIX") or os.path.join(HOME, "usr")
+AI_DIR = os.path.join(HOME, ".gemini", "config", "AIAgent")
+SNAP_DIR = os.path.join(AI_DIR, ".snapshots")
+SEED_DIR = os.path.join(PREFIX, "share", "agy-free-agent")
+PORT = int(os.environ.get("AGY_FREE_PORT", "5050"))
+
+CORE_FILES = (
+    "web_agent.py",
+    "agent_core.py",
+    "autonomous_engine.py",
+    "agy_handoff.py",
+    "agent.py",
+    "apk_portal.py",
+    "car_manager.py",
+    "ai.sh",
+)
+
+
+def print_help():
+    print(
+        """⚡ Bộ lệnh quản lý Free AI Agent (Port 5050)
+
+  ai / ai help               Xem danh sách lệnh này
+  ai status                  Kiểm tra cú pháp code & trạng thái Port 5050
+  ai start | stop | restart  Bật / tắt / khởi động lại Free AI
+  ai backup [tên]            Lưu ngay 1 bản snapshot (8 file lõi)
+  ai list                    Xem danh sách các bản snapshot đã lưu
+  ai restore                 Khôi phục bản snapshot ổn định gần nhất + chạy lại
+  ai restore <số|tên>        Khôi phục đúng bản snapshot theo số thứ tự/tên
+  ai restore factory         Khôi phục về bản gốc sạch trong APK (giữ nguyên API Key)
+  ai log                     Xem 40 dòng log gần nhất của Free AI"""
+    )
+
+
+def list_snapshots():
+    if not os.path.isdir(SNAP_DIR):
+        return []
+    dirs = [d for d in os.listdir(SNAP_DIR) if os.path.isdir(os.path.join(SNAP_DIR, d))]
+    dirs.sort(key=lambda d: os.path.getmtime(os.path.join(SNAP_DIR, d)), reverse=True)
+    return dirs
+
+
+def find_web_pids():
+    skip = {os.getpid(), os.getppid()}
+    pids = []
+    for entry in os.listdir("/proc"):
+        if not entry.isdigit():
+            continue
+        pid = int(entry)
+        if pid in skip:
+            continue
+        try:
+            cmd = open(f"/proc/{pid}/cmdline", "rb").read().decode("utf-8", "ignore")
+        except Exception:
+            continue
+        if "web_agent.py" in cmd and "python" in cmd:
+            pids.append(pid)
+    return pids
+
+
+def is_alive():
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/", timeout=1.5) as r:
+            return 200 <= r.status < 500
+    except Exception:
+        return False
+
+
+def cmd_stop():
+    pids = find_web_pids()
+    if not pids:
+        print("ℹ️ Free AI đang không chạy.")
+        return True
+    for pid in pids:
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except Exception:
+            pass
+    time.sleep(0.8)
+    print(f"🛑 Đã dừng Free AI (PID: {', '.join(map(str, pids))}).")
+    return True
+
+
+def cmd_start():
+    if is_alive():
+        print(f"✅ Free AI đang chạy sẵn trên Port {PORT}.")
+        return True
+    web_py = os.path.join(AI_DIR, "web_agent.py")
+    if not os.path.isfile(web_py):
+        print("❌ Thiếu file web_agent.py. Chạy: ai restore factory")
+        return False
+    subprocess.Popen(
+        [sys.executable, web_py, "--daemon"],
+        cwd=AI_DIR,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    for _ in range(16):
+        if is_alive():
+            print(f"🚀 Free AI đã chạy ổn định (http://127.0.0.1:{PORT}).")
+            return True
+        time.sleep(0.5)
+    print(f"⚠️ Port {PORT} chưa phản hồi. Hãy thử: ai restore")
+    return False
+
+
+def cmd_restart():
+    cmd_stop()
+    return cmd_start()
+
+
+def check_syntax(directory=AI_DIR):
+    errors = []
+    for fname in CORE_FILES:
+        if not fname.endswith(".py"):
+            continue
+        fp = os.path.join(directory, fname)
+        if not os.path.isfile(fp):
+            continue
+        try:
+            py_compile.compile(fp, doraise=True)
+        except Exception as e:
+            errors.append((fname, str(e)))
+    return errors
+
+
+def cmd_backup(note="manual"):
+    os.makedirs(SNAP_DIR, exist_ok=True)
+    vn_now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=7)))
+    safe_note = re.sub(r"[^A-Za-z0-9_.-]+", "_", str(note or "manual"))[:28].strip("_") or "manual"
+    name = vn_now.strftime("%H%M%S-%d%m%y") + "_" + safe_note
+    dst_dir = os.path.join(SNAP_DIR, name)
+    os.makedirs(dst_dir, exist_ok=True)
+    copied = 0
+    for fname in CORE_FILES:
+        src = os.path.join(AI_DIR, fname)
+        if os.path.isfile(src):
+            shutil.copy2(src, os.path.join(dst_dir, fname))
+            copied += 1
+    for old_d in list_snapshots()[20:]:
+        shutil.rmtree(os.path.join(SNAP_DIR, old_d), ignore_errors=True)
+    print(f"✅ Đã lưu snapshot: {name} ({copied} file lõi)")
+
+
+def restore_from_dir(src_dir, label):
+    if not os.path.isdir(src_dir):
+        print(f"❌ Không tìm thấy nguồn khôi phục: {src_dir}")
+        return False
+    errs = check_syntax(src_dir)
+    if errs:
+        print(f"⚠️ Nguồn {label} bị lỗi cú pháp ({errs[0][0]}): {errs[0][1]}")
+        return False
+    restored = 0
+    for fname in CORE_FILES:
+        src = os.path.join(src_dir, fname)
+        if os.path.isfile(src):
+            shutil.copy2(src, os.path.join(AI_DIR, fname))
+            restored += 1
+    if restored == 0:
+        print(f"❌ Không có file lõi nào trong {label}.")
+        return False
+    print(f"✅ Đã khôi phục {restored} file lõi từ [{label}] (giữ nguyên 100% API Key & dữ liệu).")
+    return cmd_restart()
+
+
+def cmd_restore(target_arg=None):
+    if not target_arg or target_arg.lower() == "last":
+        for name in list_snapshots():
+            sd = os.path.join(SNAP_DIR, name)
+            if not check_syntax(sd):
+                return restore_from_dir(sd, f"snapshot/{name}")
+        print("⚠️ Không có snapshot hợp lệ → tự chuyển sang bản gốc APK (factory)...")
+        return restore_from_dir(SEED_DIR, "APK Factory")
+
+    if target_arg.lower() == "factory":
+        return restore_from_dir(SEED_DIR, "APK Factory")
+
+    snaps = list_snapshots()
+    chosen = None
+    if target_arg.isdigit():
+        idx = int(target_arg)
+        if 1 <= idx <= len(snaps):
+            chosen = snaps[idx - 1]
+    else:
+        for name in snaps:
+            if name == target_arg or name.startswith(target_arg):
+                chosen = name
+                break
+    if not chosen:
+        print(f"❌ Không tìm thấy snapshot '{target_arg}'. Gõ 'ai list' để xem danh sách.")
+        return False
+    return restore_from_dir(os.path.join(SNAP_DIR, chosen), f"snapshot/{chosen}")
+
+
+def cmd_list():
+    snaps = list_snapshots()
+    if not snaps:
+        print("ℹ️ Chưa có snapshot nào. Dùng 'ai backup' để tạo hoặc 'ai restore factory' để về bản gốc APK.")
+        return
+    print(f"📦 Danh sách snapshot ({len(snaps)} bản, mới nhất ở trên):")
+    for idx, name in enumerate(snaps, 1):
+        sd = os.path.join(SNAP_DIR, name)
+        cnt = sum(1 for f in CORE_FILES if os.path.isfile(os.path.join(sd, f)))
+        print(f"  {idx:2d}. {name}  ({cnt} file)")
+
+
+def cmd_status():
+    errs = check_syntax(AI_DIR)
+    if errs:
+        print("❌ Phát hiện lỗi cú pháp trong file lõi:")
+        for fn, msg in errs:
+            print(f"   - {fn}: {msg}")
+    else:
+        print("✅ Toàn bộ file lõi Python hợp lệ (syntax OK).")
+    pids = find_web_pids()
+    if is_alive():
+        print(f"✅ Free AI đang chạy (Port {PORT}, PID: {', '.join(map(str, pids)) or '?'}).")
+    else:
+        print(f"❌ Free AI không phản hồi trên Port {PORT}.")
+    snaps = list_snapshots()
+    print(f"📦 Snapshot: {len(snaps)} bản" + (f" (mới nhất: {snaps[0]})" if snaps else ""))
+    print(f"🏭 Bản gốc APK: {'Có sẵn' if os.path.isdir(SEED_DIR) else 'Chưa có'}")
+
+
+def cmd_log():
+    for cand in ("web_agent.log", "server.log", "agent.log"):
+        lp = os.path.join(AI_DIR, cand)
+        if os.path.isfile(lp):
+            lines = open(lp, "r", encoding="utf-8", errors="ignore").read().splitlines()
+            print(f"=== {cand} (40 dòng cuối) ===")
+            print("\n".join(lines[-40:]))
+            return
+    print("ℹ️ Chưa có file log nào trong ~/.gemini/config/AIAgent/.")
+
+
+def main():
+    args = sys.argv[1:]
+    if not args or args[0].lower() in ("help", "-h", "--help"):
+        print_help()
+        return 0
+    cmd = args[0].lower()
+    if cmd == "status":
+        cmd_status()
+        return 0
+    if cmd == "start":
+        return 0 if cmd_start() else 1
+    if cmd == "stop":
+        return 0 if cmd_stop() else 1
+    if cmd == "restart":
+        return 0 if cmd_restart() else 1
+    if cmd == "backup":
+        cmd_backup("_".join(args[1:]) if len(args) > 1 else "manual")
+        return 0
+    if cmd == "list":
+        cmd_list()
+        return 0
+    if cmd == "restore":
+        return 0 if cmd_restore(args[1] if len(args) > 1 else None) else 1
+    if cmd == "log":
+        cmd_log()
+        return 0
+    print(f"❌ Lệnh không hợp lệ: 'ai {cmd}'. Gõ 'ai help' để xem danh sách.")
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
