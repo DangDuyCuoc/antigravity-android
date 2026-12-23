@@ -446,7 +446,11 @@ HTML_PAGE = r"""<!DOCTYPE html>
     .msg { max-width: 100%; font-size: 0.93rem; line-height: 1.56; word-wrap: break-word; }
     .msg.user { align-self: flex-end; background-color: #1e1e22; color: #f4f4f5; padding: 10px 14px; border-radius: 16px; border: 1px solid #2c2c32; max-width: 86%; }
     .msg.bot { align-self: flex-start; background-color: transparent; color: #e4e4e7; padding: 2px 2px; border: none; width: 100%; }
-    .msg-img { max-width: 100%; border-radius: 10px; margin-bottom: 8px; display: block; max-height: 220px; object-fit: contain; background: #000; }
+    .msg-img { max-width: 100%; border-radius: 10px; margin-bottom: 8px; display: block; max-height: 220px; object-fit: contain; background: #000; cursor: zoom-in; }
+    #img-lightbox { display: none; position: fixed; inset: 0; z-index: 3000; background: rgba(0,0,0,0.93); backdrop-filter: blur(4px); align-items: center; justify-content: center; padding: 14px; }
+    #img-lightbox.open { display: flex; }
+    #img-lightbox img { max-width: 96vw; max-height: 88vh; object-fit: contain; border-radius: 10px; box-shadow: 0 12px 40px rgba(0,0,0,0.8); }
+    #img-lightbox-close { position: fixed; top: 16px; right: 16px; width: 38px; height: 38px; border-radius: 50%; border: 1px solid #3f3f46; background: rgba(24,24,27,0.88); color: #f4f4f5; font-size: 1.15rem; cursor: pointer; display: flex; align-items: center; justify-content: center; }
 
     .msg-content p { margin-bottom: 8px; }
     .msg-content p:last-child { margin-bottom: 0; }
@@ -764,6 +768,12 @@ HTML_PAGE = r"""<!DOCTYPE html>
         </div>
       </div>
     </div>
+  </div>
+
+  <!-- Fullscreen Image Viewer (Lightbox) -->
+  <div id="img-lightbox" onclick="if(event.target===this)closeImgLightbox()">
+    <button id="img-lightbox-close" type="button" onclick="closeImgLightbox()" aria-label="Đóng ảnh">✕</button>
+    <img id="img-lightbox-src" src="" alt="Xem ảnh">
   </div>
 
   <!-- Antigravity Handoff Modal -->
@@ -1216,6 +1226,30 @@ HTML_PAGE = r"""<!DOCTYPE html>
         alert('Lỗi kết nối khi tiếp sức: ' + e);
       }
     }
+
+    // ============ FULLSCREEN IMAGE LIGHTBOX ============
+    function openImgLightbox(src) {
+      if (!src) return;
+      const lb = document.getElementById('img-lightbox');
+      const im = document.getElementById('img-lightbox-src');
+      if (lb && im) {
+        im.src = src;
+        lb.classList.add('open');
+      }
+    }
+    function closeImgLightbox() {
+      const lb = document.getElementById('img-lightbox');
+      const im = document.getElementById('img-lightbox-src');
+      if (lb) lb.classList.remove('open');
+      if (im) im.src = '';
+    }
+    document.addEventListener('click', (e) => {
+      const img = e.target && e.target.closest ? e.target.closest('.msg-img, .preview-chip img') : null;
+      if (img && img.src) {
+        e.preventDefault();
+        openImgLightbox(img.src);
+      }
+    });
 
     // ============ WORKSPACE OVERVIEW & BUILT-IN TERMINAL ============
     function openWorkspaceSheet(tab) {

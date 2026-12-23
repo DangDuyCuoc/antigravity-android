@@ -61,8 +61,8 @@ public final class FreeAgentHost {
             + "border-radius:50%;animation:s 0.8s linear infinite;margin-bottom:14px;}"
             + "@keyframes s{to{transform:rotate(360deg)}} .t{font-size:16px;font-weight:700;color:#38bdf8;}"
             + ".s{font-size:13px;color:#94a3b8;margin-top:6px;}</style></head>"
-            + "<body><div class='spin'></div><div class='t'>⚡ Đang khởi động Free AI Agent...</div>"
-            + "<div class='s'>Chạy trực tiếp trên Python nội bộ của Antigravity (port 5050)</div></body></html>";
+            + "<body><div class='spin'></div><div class='t'>⚡ Đang khởi động Free AI Agent (Port 5050)...</div>"
+            + "</body></html>";
 
     private final MainActivity activity;
     private final FrameLayout rootLayout;
