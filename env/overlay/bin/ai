@@ -32,20 +32,33 @@ CORE_FILES = (
 )
 
 
-def print_help():
-    print(
-        """⚡ Bộ lệnh quản lý Free AI Agent (Port 5050)
+C_CYAN = "\033[1;36m"
+C_GREEN = "\033[1;32m"
+C_RED = "\033[1;31m"
+C_YELLOW = "\033[1;33m"
+C_DIM = "\033[90m"
+C_RESET = "\033[0m"
 
-  ai / ai help               Xem danh sách lệnh này
-  ai status                  Kiểm tra cú pháp code & trạng thái Port 5050
-  ai start | stop | restart  Bật / tắt / khởi động lại Free AI
-  ai backup [tên]            Lưu ngay 1 bản snapshot (8 file lõi)
-  ai list                    Xem danh sách các bản snapshot đã lưu
-  ai restore                 Khôi phục bản snapshot ổn định gần nhất + chạy lại
-  ai restore <số|tên>        Khôi phục đúng bản snapshot theo số thứ tự/tên
-  ai restore factory         Khôi phục về bản gốc sạch trong APK (giữ nguyên API Key)
-  ai log                     Xem 40 dòng log gần nhất của Free AI"""
-    )
+
+def print_help():
+    rows = [
+        ("ai / ai help", "Xem danh sách lệnh"),
+        ("ai status", "Kiểm tra code & Port"),
+        ("ai start", "Bật Free AI"),
+        ("ai stop", "Tắt Free AI"),
+        ("ai restart", "Khởi động lại"),
+        ("ai backup [tên]", "Lưu snapshot mới"),
+        ("ai list", "Xem DS snapshot"),
+        ("ai restore", "Khôi phục bản gần nhất"),
+        ("ai restore <số>", "Khôi phục theo số"),
+        ("ai restore factory", "Về bản gốc APK"),
+        ("ai log", "Xem 40 dòng log cuối"),
+    ]
+    print(f"{C_YELLOW}=== FREE AI AGENT (Port {PORT}) ==={C_RESET}")
+    print(f"{C_DIM}{'Lệnh':<19} {'Chức năng'}{C_RESET}")
+    print(f"{C_DIM}{'-' * 42}{C_RESET}")
+    for cmd, desc in rows:
+        print(f"{C_CYAN}{cmd:<19}{C_RESET} {desc}")
 
 
 def list_snapshots():
@@ -223,20 +236,24 @@ def cmd_list():
 
 def cmd_status():
     errs = check_syntax(AI_DIR)
-    if errs:
-        print("❌ Phát hiện lỗi cú pháp trong file lõi:")
-        for fn, msg in errs:
-            print(f"   - {fn}: {msg}")
-    else:
-        print("✅ Toàn bộ file lõi Python hợp lệ (syntax OK).")
     pids = find_web_pids()
-    if is_alive():
-        print(f"✅ Free AI đang chạy (Port {PORT}, PID: {', '.join(map(str, pids)) or '?'}).")
-    else:
-        print(f"❌ Free AI không phản hồi trên Port {PORT}.")
+    alive = is_alive()
     snaps = list_snapshots()
-    print(f"📦 Snapshot: {len(snaps)} bản" + (f" (mới nhất: {snaps[0]})" if snaps else ""))
-    print(f"🏭 Bản gốc APK: {'Có sẵn' if os.path.isdir(SEED_DIR) else 'Chưa có'}")
+    seed_ok = os.path.isdir(SEED_DIR)
+
+    print(f"{C_YELLOW}=== TRẠNG THÁI FREE AI ==={C_RESET}")
+    code_st = f"{C_GREEN}OK (8 file lõi){C_RESET}" if not errs else f"{C_RED}LỖI ({len(errs)} file){C_RESET}"
+    port_st = f"{C_GREEN}Đang chạy (PID {','.join(map(str, pids)) or '?'}){C_RESET}" if alive else f"{C_RED}Đã tắt{C_RESET}"
+    snap_st = f"{len(snaps)} bản" + (f" ({snaps[0][:13]})" if snaps else "")
+    seed_st = f"{C_GREEN}Có sẵn{C_RESET}" if seed_ok else f"{C_RED}Chưa có{C_RESET}"
+
+    print(f"{C_CYAN}{'Code lõi':<12}{C_RESET}: {code_st}")
+    print(f"{C_CYAN}{'Port ' + str(PORT):<12}{C_RESET}: {port_st}")
+    print(f"{C_CYAN}{'Snapshot':<12}{C_RESET}: {snap_st}")
+    print(f"{C_CYAN}{'Gốc APK':<12}{C_RESET}: {seed_st}")
+    if errs:
+        for fn, msg in errs:
+            print(f"{C_RED}  ! {fn}: {msg}{C_RESET}")
 
 
 def cmd_log():
