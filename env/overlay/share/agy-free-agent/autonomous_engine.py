@@ -1525,8 +1525,16 @@ def _probe_host_services(ip, open_ports):
         except Exception:
             services.append("SSH (22)")
 
+    if 62078 in open_ports:
+        services.append("Apple iOS (iphone-sync 62078)")
+    if 7000 in open_ports:
+        services.append("Apple AirPlay (7000)")
     if 5555 in open_ports:
         services.append("Android ADB (5555)")
+    if 8008 in open_ports or 8009 in open_ports:
+        services.append("Google Cast / Android TV (8008/8009)")
+    if 5357 in open_ports:
+        services.append("Windows WSD (5357)")
     if 554 in open_ports:
         services.append("RTSP Camera (554)")
     if 6668 in open_ports:
@@ -1538,11 +1546,179 @@ def _probe_host_services(ip, open_ports):
     return services
 
 
+def _build_mdns_ptr_query(qname):
+    """Tạo gói tin chuẩn mDNS PTR query (RFC 6762) không dùng thư viện ngoài."""
+    import struct
+    header = struct.pack(">HHHHHH", 0, 0, 1, 0, 0, 0)
+    labels = b"".join(bytes([len(p)]) + p.encode("ascii") for p in qname.split(".") if p) + b"\x00"
+    question = labels + struct.pack(">HH", 12, 1)  # TYPE=PTR(12), CLASS=IN(1)
+    return header + question
+
+
+def _parse_mdns_strings(pkt):
+    """Giải mã các tên miền & chuỗi đọc được từ gói phản hồi mDNS thật (hỗ trợ pointer compression)."""
+    names = []
+    n = len(pkt)
+    if n < 12:
+        return names
+
+    def _read_name(offset, depth=0):
+        if depth > 8 or offset >= n:
+            return "", offset
+        parts = []
+        pos = offset
+        jumped = False
+        orig_next = offset
+        while pos < n:
+            length = pkt[pos]
+            if length == 0:
+                pos += 1
+                if not jumped:
+                    orig_next = pos
+                break
+            if (length & 0xC0) == 0xC0:
+                if pos + 1 >= n:
+                    break
+                ptr = ((length & 0x3F) << 8) | pkt[pos + 1]
+                if not jumped:
+                    orig_next = pos + 2
+                    jumped = True
+                sub, _ = _read_name(ptr, depth + 1)
+                if sub:
+                    parts.append(sub)
+                break
+            pos += 1
+            if pos + length > n:
+                break
+            try:
+                parts.append(pkt[pos:pos + length].decode("utf-8", errors="ignore"))
+            except Exception:
+                pass
+            pos += length
+            if not jumped:
+                orig_next = pos
+        return ".".join(p for p in parts if p), orig_next
+
+    try:
+        import struct
+        qdcount, ancount, nscount, arcount = struct.unpack(">HHHH", pkt[4:12])
+        pos = 12
+        for _ in range(qdcount):
+            _, pos = _read_name(pos)
+            pos += 4
+        for _ in range(ancount + nscount + arcount):
+            if pos >= n:
+                break
+            rname, pos = _read_name(pos)
+            if rname:
+                names.append(rname)
+            if pos + 10 > n:
+                break
+            rtype, _rclass, _ttl, rdlen = struct.unpack(">HHIH", pkt[pos:pos + 10])
+            pos += 10
+            rdata_end = min(n, pos + rdlen)
+            if rtype in (12, 5, 33):  # PTR, CNAME, SRV
+                target_off = pos + 6 if rtype == 33 else pos
+                tname, _ = _read_name(target_off)
+                if tname:
+                    names.append(tname)
+            elif rtype == 16:  # TXT
+                tpos = pos
+                while tpos < rdata_end:
+                    tlen = pkt[tpos]
+                    tpos += 1
+                    if tlen > 0 and tpos + tlen <= rdata_end:
+                        txt = pkt[tpos:tpos + tlen].decode("utf-8", errors="ignore")
+                        if txt:
+                            names.append(txt)
+                    tpos += tlen
+            pos = rdata_end
+    except Exception:
+        pass
+    return names
+
+
+def _discover_mdns_hosts(timeout=1.4):
+    """
+    Gửi truy vấn mDNS/Bonjour thật (UDP 5353) trên LAN để bắt tên máy (.local)
+    và dấu hiệu hệ điều hành thật (Apple iOS/macOS, Android/Google Cast, Windows).
+    """
+    import socket
+    import select
+    found = {}
+    sock = None
+    try:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.setblocking(False)
+        queries = (
+            "_apple-mobdev2._tcp.local",
+            "_companion-link._tcp.local",
+            "_airplay._tcp.local",
+            "_googlecast._tcp.local",
+            "_adb-tls-connect._tcp.local",
+            "_androidtvremote._tcp.local",
+            "_services._dns-sd._udp.local",
+        )
+        for q in queries:
+            try:
+                sock.sendto(_build_mdns_ptr_query(q), ("224.0.0.251", 5353))
+            except Exception:
+                pass
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            rem = max(0.05, deadline - time.time())
+            rlist, _, _ = select.select([sock], [], [], rem)
+            if not rlist:
+                break
+            try:
+                pkt, addr = sock.recvfrom(4096)
+            except Exception:
+                continue
+            src_ip = addr[0]
+            items = _parse_mdns_strings(pkt)
+            if not items:
+                continue
+            info = found.setdefault(src_ip, {"hostname": "", "os_hint": "", "services": []})
+            low_all = " ".join(items).lower()
+            for s in items:
+                sl = s.lower()
+                if sl.endswith(".local") and not sl.startswith("_") and "._tcp." not in sl and "._udp." not in sl:
+                    if not info["hostname"] or len(s) < len(info["hostname"]):
+                        info["hostname"] = s
+                if any(k in sl for k in ("_apple-mobdev2", "_companion-link", "_airplay", "_raop")):
+                    if "Apple" not in info["os_hint"]:
+                        info["os_hint"] = "Apple iOS/iPadOS" if ("iphone" in low_all or "ipad" in low_all or "_apple-mobdev2" in low_all) else "Apple (iOS/macOS)"
+                elif any(k in sl for k in ("_adb-tls-connect", "_androidtvremote", "_googlecast")):
+                    if not info["os_hint"]:
+                        info["os_hint"] = "Android / Google Cast"
+                for tag in ("_apple-mobdev2", "_companion-link", "_airplay", "_googlecast", "_adb-tls-connect", "_androidtvremote"):
+                    if tag in sl and tag not in info["services"]:
+                        info["services"].append(tag)
+            if not info["os_hint"]:
+                if "iphone" in low_all or "ipad" in low_all:
+                    info["os_hint"] = "Apple iOS/iPadOS"
+                elif "macbook" in low_all or "imac" in low_all:
+                    info["os_hint"] = "Apple macOS"
+                elif any(k in low_all for k in ("android", "redmi", "xiaomi", "samsung", "galaxy", "oppo", "vivo", "pixel")):
+                    info["os_hint"] = "Android"
+    except Exception:
+        pass
+    finally:
+        if sock:
+            try:
+                sock.close()
+            except Exception:
+                pass
+    return found
+
+
 def scan_lan(subnet="", mode="fast", vault_data=None):
     """
     Quét mạng LAN thực tế đa luồng (hỗ trợ cả dải /24 lẫn 1 IP đơn lẻ như '192.168.1.103'):
     - Tự phát hiện subnet LAN hiện tại nếu không truyền subnet.
-    - Quét sống (ping + TCP probe gồm cả cổng 6668 Tuya IoT), đọc MAC từ ARP (Local -> Shizuku rish -> Home Server SSH),
+    - Quét sống (ping + TCP probe gồm cả 62078 Apple iOS, 7000 AirPlay, 8008/8009 Cast, 5555 ADB, 6668 Tuya IoT),
+      truy vấn mDNS thật (UDP 5353), đọc MAC từ ARP (Local -> Shizuku rish -> Home Server SSH),
       tra hãng OUI, giải mã Hostname & Service Banner thật.
     - Nếu người dùng quên bật Shizuku, trả về lời nhắc rõ ràng trong `arp_notice`.
     """
@@ -1566,11 +1742,12 @@ def scan_lan(subnet="", mode="fast", vault_data=None):
         target_subnet = f"{prefix}.0/24"
 
     arp_before, arp_restricted, arp_source, shizuku_status = _read_arp_table(vault_data=vault_data, subnet_prefix=prefix)
-    probe_ports = (22, 80, 443, 445, 554, 5555, 6668, 8080, 8123, 9100) if mode != "quick" else (22, 80, 5555, 6668, 8123)
+    mdns_map = _discover_mdns_hosts(timeout=1.3)
+    probe_ports = (22, 80, 443, 445, 554, 5357, 5555, 6668, 7000, 8008, 8009, 8080, 8123, 9100, 62078) if mode != "quick" else (22, 80, 5555, 6668, 8123, 62078)
 
     def _scan_one(host_num):
         ip = f"{prefix}.{host_num}"
-        alive = (ip == local_ip) or (ip in arp_before)
+        alive = (ip == local_ip) or (ip in arp_before) or (ip in mdns_map)
         open_ports = []
         # Ping nhanh 1 gói (timeout 1s)
         if not alive or single_host:
@@ -1580,8 +1757,8 @@ def scan_lan(subnet="", mode="fast", vault_data=None):
                     alive = True
             except Exception:
                 pass
-        # TCP probe nhanh các cổng phổ biến (vừa phát hiện host chặn ping vừa định danh thiết bị!)
-        check_ports = probe_ports if (alive or single_host) else (80, 443, 22, 8123, 5555, 6668, 445)
+        # TCP probe nhanh các cổng phổ biến (gồm cả 62078 của Apple iOS)
+        check_ports = probe_ports if (alive or single_host) else (80, 443, 22, 8123, 5555, 6668, 445, 62078)
         for port in check_ports:
             try:
                 s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -1633,20 +1810,46 @@ def scan_lan(subnet="", mode="fast", vault_data=None):
         elif arp_source == "ssh_server":
             arp_notice = "ℹ️ Shizuku hiện đang tắt (em đã mượn tạm bảng MAC từ P6-06-Server qua SSH). Nếu ra ngoài quét Wi-Fi khác, chú nhớ bật Shizuku lên nghen!"
     elif shizuku_status == "not_installed" and not arp_all:
-        arp_notice = "⚠️ Termux chưa có lệnh rish (Shizuku) nên Android 10+ đang chặn đọc địa chỉ MAC/Hãng sản xuất. Chú hãy xuất file rish từ app Shizuku vào $PREFIX/bin/rish rồi bật Shizuku lên nghen!"
+        arp_notice = "⚠️ Chưa có lệnh rish (Shizuku) nên Android 10+ đang chặn đọc địa chỉ MAC/Hãng sản xuất. Chú hãy bật Shizuku và cấp quyền cho Antigravity nghen!"
 
     def _enrich(item):
         ip, open_ports = item
         mac = arp_all.get(ip, "")
         vendor = lookup_mac_vendor(mac) if mac else "unknown"
-        hostname = ""
-        try:
-            hn = socket.gethostbyaddr(ip)[0]
-            if hn and hn != ip:
-                hostname = hn
-        except Exception:
-            pass
+        mdns_info = mdns_map.get(ip, {})
+        hostname = mdns_info.get("hostname", "")
+        if not hostname:
+            try:
+                hn = socket.gethostbyaddr(ip)[0]
+                if hn and hn != ip:
+                    hostname = hn
+            except Exception:
+                pass
         services = _probe_host_services(ip, open_ports) if open_ports else []
+        for ms in mdns_info.get("services", []):
+            tag = f"mDNS:{ms}"
+            if tag not in services:
+                services.append(tag)
+
+        # Phân tích hệ điều hành thật từ cổng mở & mDNS (đặc biệt hữu ích với thiết bị dùng MAC ngẫu nhiên)
+        os_detected = mdns_info.get("os_hint", "")
+        if 62078 in open_ports:
+            os_detected = "Apple iOS (iPhone/iPad)"
+        elif 7000 in open_ports and not os_detected:
+            os_detected = "Apple (iOS/macOS AirPlay)"
+        elif (5555 in open_ports or 8008 in open_ports or 8009 in open_ports) and not os_detected:
+            os_detected = "Android / Google Cast"
+        elif 5357 in open_ports and not os_detected:
+            os_detected = "Windows"
+
+        if "Randomized MAC" in vendor:
+            if os_detected:
+                vendor = f"{os_detected} (MAC ngẫu nhiên)"
+            else:
+                vendor = "MAC ngẫu nhiên (đóng cổng & mDNS, không lộ OS)"
+        elif (not vendor or vendor == "unknown") and os_detected:
+            vendor = os_detected
+
         rec = {"ip": ip}
         if ip == local_ip:
             rec["is_self"] = True
@@ -1656,6 +1859,8 @@ def scan_lan(subnet="", mode="fast", vault_data=None):
             rec["mac"] = mac
         if vendor and vendor != "unknown":
             rec["vendor"] = vendor
+        if os_detected:
+            rec["os_detected"] = os_detected
         if open_ports:
             rec["open_ports"] = open_ports
         if services:
