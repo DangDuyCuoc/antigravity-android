@@ -335,9 +335,25 @@ public final class FreeAgentHost {
         new Thread(new Runnable() {
             @Override
             public void run() {
+                seedBuiltInAgentIfNeeded(false);
                 boolean ready = isServerAlive();
                 if (!ready) {
-                    seedBuiltInAgentIfNeeded();
+                    startPythonServer();
+                    for (int i = 0; i < 20; i++) {
+                        try {
+                            Thread.sleep(250);
+                        } catch (InterruptedException ignored) {
+                            break;
+                        }
+                        if (isServerAlive()) {
+                            ready = true;
+                            break;
+                        }
+                    }
+                }
+                if (!ready) {
+                    Log.w(TAG, "Free AI failed to boot on port " + PORT + " -> auto self-heal from APK factory seed");
+                    seedBuiltInAgentIfNeeded(true);
                     startPythonServer();
                     for (int i = 0; i < 20; i++) {
                         try {
@@ -365,8 +381,8 @@ public final class FreeAgentHost {
                             String errHtml = "<!doctype html><html><body style='background:#0b0e17;color:#f87171;"
                                     + "font-family:sans-serif;padding:28px;text-align:center;'>"
                                     + "<h3>Không khởi động được Free AI Agent</h3>"
-                                    + "<p style='color:#94a3b8;font-size:14px;'>Kiểm tra Python3 đã cài trong Antigravity chưa "
-                                    + "(<code>pkg install python</code>), sau đó nhấn giữ nút ✦ AGY để thử lại.</p>"
+                                    + "<p style='color:#94a3b8;font-size:14px;'>Chạy lệnh <code>free-ai-restore</code> trong Terminal Antigravity "
+                                    + "(hoặc <code>pkg install python</code>), sau đó nhấn giữ nút ✦ AGY để thử lại.</p>"
                                     + "</body></html>";
                             freeWebView.loadDataWithBaseURL(BASE_URL, errHtml, "text/html", "UTF-8", null);
                         }
@@ -394,7 +410,17 @@ public final class FreeAgentHost {
         }
     }
 
-    private void seedBuiltInAgentIfNeeded() {
+    private String getApkUpdateStamp() {
+        try {
+            android.content.pm.PackageInfo pi = activity.getPackageManager()
+                    .getPackageInfo(activity.getPackageName(), 0);
+            return pi.versionCode + "_" + pi.lastUpdateTime;
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    private void seedBuiltInAgentIfNeeded(boolean forceOverwrite) {
         try {
             File filesDir = activity.getFilesDir();
             File seedDir = new File(filesDir, "usr/share/agy-free-agent");
@@ -405,6 +431,24 @@ public final class FreeAgentHost {
             if (!targetDir.exists()) {
                 targetDir.mkdirs();
             }
+            File stampFile = new File(targetDir, ".apk_seed_stamp");
+            String currentStamp = getApkUpdateStamp();
+            boolean apkReinstalled = false;
+            if (!currentStamp.isEmpty()) {
+                String savedStamp = "";
+                if (stampFile.isFile()) {
+                    try {
+                        java.io.BufferedReader br = new java.io.BufferedReader(new java.io.FileReader(stampFile));
+                        String line = br.readLine();
+                        br.close();
+                        if (line != null) savedStamp = line.trim();
+                    } catch (Exception ignored) {}
+                }
+                if (!currentStamp.equals(savedStamp)) {
+                    apkReinstalled = true;
+                }
+            }
+            boolean shouldOverwrite = forceOverwrite || apkReinstalled;
             File[] files = seedDir.listFiles();
             if (files == null) {
                 return;
@@ -414,9 +458,16 @@ public final class FreeAgentHost {
                     continue;
                 }
                 File dst = new File(targetDir, src.getName());
-                if (!dst.exists()) {
+                if (shouldOverwrite || !dst.exists()) {
                     copyFile(src, dst);
                 }
+            }
+            if (!currentStamp.isEmpty() && shouldOverwrite) {
+                try {
+                    java.io.FileWriter fw = new java.io.FileWriter(stampFile, false);
+                    fw.write(currentStamp);
+                    fw.close();
+                } catch (Exception ignored) {}
             }
         } catch (Throwable t) {
             Log.w(TAG, "seedBuiltInAgentIfNeeded error: " + t.getMessage());

@@ -93,8 +93,17 @@ MAX_TOOL_TURNS = 30         # Cho phép tới 30 bước tự chủ liên tiếp
 
 PROVIDER_CONFIG_FILE = os.path.join(AI_DIR, "provider_config.json")
 
-# API Keys (3 Providers: Gemini, OpenRouter, Groq)
-DEFAULT_KEY = ""
+# API Keys (3 Providers: Gemini, OpenRouter, Groq) — nạp từ api_keys_local.json để an toàn khi cài đè APK
+API_KEYS_LOCAL_FILE = os.path.join(AI_DIR, "api_keys_local.json")
+_LOCAL_KEYS = {}
+if os.path.exists(API_KEYS_LOCAL_FILE):
+    try:
+        with open(API_KEYS_LOCAL_FILE, "r", encoding="utf-8") as _kf:
+            _LOCAL_KEYS = json.load(_kf) or {}
+    except Exception:
+        _LOCAL_KEYS = {}
+
+DEFAULT_KEY = _LOCAL_KEYS.get("gemini_api_key", "")
 API_KEYS = [os.environ.get("GEMINI_API_KEY", DEFAULT_KEY)]
 if os.environ.get("GEMINI_API_KEYS"):
     parsed = [k.strip() for k in os.environ.get("GEMINI_API_KEYS").split(",") if k.strip()]
@@ -103,11 +112,11 @@ if os.environ.get("GEMINI_API_KEYS"):
 
 OPENROUTER_KEY = os.environ.get(
     "OPENROUTER_API_KEY",
-    ""
+    _LOCAL_KEYS.get("openrouter_api_key", "")
 )
 GROQ_KEY = os.environ.get(
     "GROQ_API_KEY",
-    ""
+    _LOCAL_KEYS.get("groq_api_key", "")
 )
 
 MODELS = [
@@ -743,6 +752,7 @@ Xưng "{address_me}", gọi "{address_user}". Ngắn gọn, dứt khoát, tự n
 - Người dùng: {name} | Sinh: {dob} (Âm: {lunar} — {zodiac}, mệnh {elem}) | Nơi ở: {loc}.
 - {env_summary}
 - Môi trường chạy: Antigravity Android (`$PREFIX/bin`, cài gói bằng `pkg install <tên_gói>` — TUYỆT ĐỐI KHÔNG truyền cờ `-y`). Thông báo Android dùng `agy-notify`. Sandbox `com.agy` KHÔNG đọc được thư mục riêng của app Termux (`/data/data/com.termux`) — nếu được hỏi về Termux thì nói rõ app này chạy độc lập trong Antigravity, không truy cập được dữ liệu trong Termux.
+- Tự nâng cấp & Cứu hộ an toàn (free-ai-restore): Mọi sửa đổi file lõi trong ~/.gemini/config/AIAgent/ đều tự động chụp snapshot vào .snapshots/ và kiểm tra cú pháp. Trước khi nâng cấp lớn nên chạy `free-ai-restore backup <tên>`. Nếu bị lỗi hoặc mất chức năng, chạy `free-ai-restore` (hoặc `free-ai-restore factory` để về bản gốc APK) để khôi phục ngay mà vẫn giữ nguyên API Key & dữ liệu.
 - Thư mục dự án của Chú Cuội nằm ở `/storage/emulated/0/Documents/` (khi được hỏi thống kê dự án/code, BẮT BUỘC quét `/storage/emulated/0/Documents/` bằng lệnh thật — TUYỆT ĐỐI KHÔNG lấy các file nội bộ trong `AIAgent/` để tự chia nhỏ thành "nhiều dự án").
 - Mã nguồn Agent: {HOME_AI_DIR} | Hồ sơ cá nhân: {HOME_AI_DIR}/user_profile.json | Két sắt bảo mật mã hóa: {HOME_AI_DIR}/secrets.vault (chứa tài khoản máy chủ, SSH, Home Assistant, các dịch vụ nội bộ).
 - Khi cần kết nối/kiểm tra máy chủ nội bộ, các dịch vụ (AdGuard, FileBrowser, bộ Movies Radarr/Bazarr/Prowlarr/Transmission...) hoặc chạy lệnh SSH: GỌI NGAY `server_manage(action='status' | 'ssh' | 'vault_summary')` và `ha_control(action='summary')` — KHÔNG tìm trong `user_profile.json`, KHÔNG chạy `nmap -p-` lâu lắc, KHÔNG dùng `web_search` tìm dịch vụ nội bộ!
@@ -1625,6 +1635,40 @@ def run_shell_streaming(cmd, timeout=DEFAULT_CMD_TIMEOUT, emit=None, step_id=Non
 
 
 # ----------------- SAFE CODING HELPERS (BACKUP & SYNTAX CHECK) -----------------
+
+CORE_SNAPSHOTS_DIR = os.path.join(AI_DIR, ".snapshots")
+CORE_FILES = (
+    "web_agent.py", "agent_core.py", "autonomous_engine.py",
+    "agy_handoff.py", "agent.py", "apk_portal.py", "car_manager.py", "ai.sh"
+)
+
+def _snapshot_core_files(reason="auto"):
+    """Chụp toàn bộ 8 file lõi Free AI vào .snapshots/ trước khi sửa (giữ 20 bản gần nhất)."""
+    import shutil, re as _re
+    try:
+        os.makedirs(CORE_SNAPSHOTS_DIR, exist_ok=True)
+        vn_now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=7)))
+        safe_reason = _re.sub(r"[^A-Za-z0-9_.-]+", "_", str(reason or "auto"))[:28].strip("_") or "auto"
+        snap_name = vn_now.strftime("%H%M%S-%d%m%y") + "_" + safe_reason
+        snap_dir = os.path.join(CORE_SNAPSHOTS_DIR, snap_name)
+        os.makedirs(snap_dir, exist_ok=True)
+        copied = 0
+        for fname in CORE_FILES:
+            fp = os.path.join(AI_DIR, fname)
+            if os.path.isfile(fp):
+                shutil.copy2(fp, os.path.join(snap_dir, fname))
+                copied += 1
+        snaps = sorted(
+            [os.path.join(CORE_SNAPSHOTS_DIR, d) for d in os.listdir(CORE_SNAPSHOTS_DIR)
+             if os.path.isdir(os.path.join(CORE_SNAPSHOTS_DIR, d))],
+            key=os.path.getmtime
+        )
+        for old_d in snaps[:-20]:
+            shutil.rmtree(old_d, ignore_errors=True)
+        return snap_dir if copied else None
+    except Exception:
+        return None
+
 def _backup_file_before_edit(path):
     """Sao lưu bản gốc trước khi sửa vào FILE_BACKUPS_DIR, giữ tối đa 30 bản gần nhất."""
     import shutil
@@ -1634,6 +1678,12 @@ def _backup_file_before_edit(path):
         ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:19]
         bak_path = os.path.join(FILE_BACKUPS_DIR, f"{base}_{ts}.bak")
         shutil.copy2(path, bak_path)
+        try:
+            abs_p = os.path.abspath(path)
+            if abs_p.startswith(os.path.abspath(AI_DIR) + os.sep) and os.path.basename(abs_p) in CORE_FILES:
+                _snapshot_core_files("edit_" + os.path.basename(abs_p))
+        except Exception:
+            pass
         # Dọn gọn nếu quá 30 file backup
         try:
             baks = sorted(
@@ -1800,6 +1850,11 @@ def execute_tool(tool_name, args, emit=None, step_id=None, cancel_event=None, se
             timeout_val = int(raw_timeout) if raw_timeout is not None else DEFAULT_CMD_TIMEOUT
         except Exception:
             timeout_val = DEFAULT_CMD_TIMEOUT
+        try:
+            if any(cf in cmd for cf in CORE_FILES) and any(op in cmd for op in (">", "sed ", "perl ", "python", "cp ", "mv ", "rm ", "patch ", "tee ")):
+                _snapshot_core_files("cmd")
+        except Exception:
+            pass
         return run_shell_streaming(
             cmd,
             timeout=timeout_val,

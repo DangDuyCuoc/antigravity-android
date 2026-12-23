@@ -64,6 +64,11 @@
 - **`NotificationHandler.java` + `MainActivity.java` + `FreeAgentHost.java`**: Bấm vào thông báo của **Free AI** tự động chuyển sang Free AI và mở đúng đoạn chat (`session_id`) vừa xong; bấm thông báo của **Antigravity** tự động chuyển về màn hình Antigravity gốc.
 - **`autonomous_engine.py`**: Nâng cấp `scan_lan` với cổng `62078/TCP` (Apple iOS), `7000` (AirPlay), `8008/8009` (Android/Google Cast), `5357` (Windows WSD), truy vấn mDNS UDP `5353` thật và hiển thị tên model thật của máy hiện tại.
 
+### H. Cứu hộ 3 tầng (Snapshot + `free-ai-restore` + Auto Self-Heal) & Build 1 bản chuẩn (`v2.4.8`)
+- **`.github/workflows/build-and-release.yml`**: Chỉ build **1 bản chuẩn `antigravity.apk`** duy nhất (giảm nửa thời gian build và dung lượng tải).
+- **`FreeAgentHost.java`**: Tự phát hiện cài đè APK (`PackageInfo.lastUpdateTime`) để ghi đè khôi phục 8 file lõi sạch (giữ nguyên 100% API Key ở `api_keys_local.json`, `secrets.vault`, `user_profile.json`, lịch sử chat); tự cứu hộ (Auto Self-Heal) nếu Free AI bị lỗi cú pháp không mở được Port `5050`.
+- **`env/overlay/bin/free-ai-restore` + `agent_core.py`**: Tự động chụp snapshot 8 file lõi vào `.snapshots/` trước khi Free AI sửa code; cung cấp lệnh `free-ai-restore` (`last` / `list` / `backup` / `factory` / `status`) chạy được từ cả Terminal gốc Antigravity lẫn Free AI.
+
 ---
 
 ## 3. Lưu ý QUAN TRỌNG cho AI khi sửa code & build bản mới

@@ -1,0 +1,241 @@
+#!/data/user/0/com.agy/files/usr/bin/python3
+# -*- coding: utf-8 -*-
+"""
+free-ai-restore — Công cụ Sao lưu, Kiểm tra & Khôi phục 1 chạm cho Free AI Agent.
+Chạy được từ cả Terminal gốc của Antigravity lẫn Terminal bên Free AI.
+
+Cách dùng:
+  free-ai-restore              Khôi phục bản snapshot ổn định gần nhất + khởi động lại Free AI
+  free-ai-restore last         Giống trên
+  free-ai-restore list         Xem danh sách các bản snapshot đã lưu
+  free-ai-restore <tên>        Khôi phục đúng bản snapshot cụ thể
+  free-ai-restore backup [ghi_chú]  Tạo ngay 1 bản snapshot thủ công (8 file lõi)
+  free-ai-restore factory      Khôi phục 8 file lõi về bản gốc sạch trong APK (GIỮ NGUYÊN API Key & dữ liệu)
+  free-ai-restore status       Kiểm tra cú pháp toàn bộ file lõi & trạng thái Port 5050
+"""
+
+import os
+import re
+import sys
+import time
+import signal
+import shutil
+import datetime
+import py_compile
+import subprocess
+import urllib.request
+
+HOME = os.environ.get("HOME") or os.path.expanduser("~")
+PREFIX = os.environ.get("PREFIX") or os.path.join(HOME, "usr")
+AI_DIR = os.path.join(HOME, ".gemini", "config", "AIAgent")
+SNAP_DIR = os.path.join(AI_DIR, ".snapshots")
+SEED_DIR = os.path.join(PREFIX, "share", "agy-free-agent")
+PORT = int(os.environ.get("AGY_FREE_PORT", "5050"))
+
+CORE_FILES = (
+    "web_agent.py",
+    "agent_core.py",
+    "autonomous_engine.py",
+    "agy_handoff.py",
+    "agent.py",
+    "apk_portal.py",
+    "car_manager.py",
+    "ai.sh",
+)
+
+
+def list_snapshots():
+    if not os.path.isdir(SNAP_DIR):
+        return []
+    dirs = [
+        d for d in os.listdir(SNAP_DIR)
+        if os.path.isdir(os.path.join(SNAP_DIR, d))
+    ]
+    dirs.sort(key=lambda d: os.path.getmtime(os.path.join(SNAP_DIR, d)), reverse=True)
+    return dirs
+
+
+def create_backup(note="manual"):
+    os.makedirs(SNAP_DIR, exist_ok=True)
+    vn_now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=7)))
+    safe_note = re.sub(r"[^A-Za-z0-9_.-]+", "_", str(note or "manual"))[:28].strip("_") or "manual"
+    name = vn_now.strftime("%H%M%S-%d%m%y") + "_" + safe_note
+    dst_dir = os.path.join(SNAP_DIR, name)
+    os.makedirs(dst_dir, exist_ok=True)
+    copied = 0
+    for fname in CORE_FILES:
+        src = os.path.join(AI_DIR, fname)
+        if os.path.isfile(src):
+            shutil.copy2(src, os.path.join(dst_dir, fname))
+            copied += 1
+    # Keep last 20 snapshots
+    snaps = list_snapshots()
+    for old_d in snaps[20:]:
+        shutil.rmtree(os.path.join(SNAP_DIR, old_d), ignore_errors=True)
+    print(f"✅ Đã lưu snapshot: {name} ({copied} file lõi)")
+    return name
+
+
+def check_syntax(directory=AI_DIR):
+    errors = []
+    for fname in CORE_FILES:
+        if not fname.endswith(".py"):
+            continue
+        fp = os.path.join(directory, fname)
+        if not os.path.isfile(fp):
+            continue
+        try:
+            py_compile.compile(fp, doraise=True)
+        except Exception as e:
+            errors.append((fname, str(e)))
+    return errors
+
+
+def restart_free_ai():
+    skip = {os.getpid(), os.getppid()}
+    stopped = []
+    for entry in os.listdir("/proc"):
+        if not entry.isdigit():
+            continue
+        pid = int(entry)
+        if pid in skip:
+            continue
+        try:
+            cmd = open(f"/proc/{pid}/cmdline", "rb").read().decode("utf-8", "ignore")
+        except Exception:
+            continue
+        if "web_agent.py" in cmd and "python" in cmd:
+            try:
+                os.kill(pid, signal.SIGTERM)
+                stopped.append(pid)
+            except Exception:
+                pass
+    if stopped:
+        time.sleep(1.0)
+    web_py = os.path.join(AI_DIR, "web_agent.py")
+    if not os.path.isfile(web_py):
+        print("❌ Thiếu file web_agent.py để khởi động lại.")
+        return False
+    subprocess.Popen(
+        [sys.executable, web_py, "--daemon"],
+        cwd=AI_DIR,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    for _ in range(16):
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/", timeout=1.5) as r:
+                if 200 <= r.status < 500:
+                    print(f"🚀 Free AI Agent đã chạy lại ổn định (HTTP {r.status}, Port {PORT}).")
+                    return True
+        except Exception:
+            time.sleep(0.5)
+    print(f"⚠️ Đã khởi chạy lại nhưng Port {PORT} chưa phản hồi. Hãy thử: free-ai-restore factory")
+    return False
+
+
+def restore_from_dir(src_dir, label):
+    if not os.path.isdir(src_dir):
+        print(f"❌ Không tìm thấy thư mục nguồn khôi phục: {src_dir}")
+        return False
+    errs = check_syntax(src_dir)
+    if errs:
+        print(f"⚠️ Cảnh báo: nguồn {label} có lỗi cú pháp ở {errs[0][0]}: {errs[0][1]}")
+        return False
+    restored = 0
+    for fname in CORE_FILES:
+        src = os.path.join(src_dir, fname)
+        if os.path.isfile(src):
+            shutil.copy2(src, os.path.join(AI_DIR, fname))
+            restored += 1
+    if restored == 0:
+        print(f"❌ Không có file lõi nào trong {label}.")
+        return False
+    print(f"✅ Đã khôi phục {restored} file lõi từ [{label}] (giữ nguyên 100% API Key, Vault & lịch sử chat).")
+    return restart_free_ai()
+
+
+def cmd_status():
+    errs = check_syntax(AI_DIR)
+    if errs:
+        print("❌ Phát hiện lỗi cú pháp trong file lõi:")
+        for fn, msg in errs:
+            print(f"   - {fn}: {msg}")
+    else:
+        print("✅ Toàn bộ file lõi Python hợp lệ (syntax OK).")
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/", timeout=2) as r:
+            print(f"✅ Free AI Agent đang chạy (HTTP {r.status}, Port {PORT}).")
+    except Exception:
+        print(f"❌ Free AI Agent không phản hồi trên Port {PORT}.")
+    snaps = list_snapshots()
+    print(f"📦 Số snapshot hiện có: {len(snaps)}" + (f" (mới nhất: {snaps[0]})" if snaps else ""))
+    print(f"🏭 Bản gốc APK (factory): {'Có sẵn' if os.path.isdir(SEED_DIR) else 'Chưa có'} ({SEED_DIR})")
+
+
+def main():
+    args = sys.argv[1:]
+    sub = args[0].lower() if args else "last"
+
+    if sub in ("-h", "--help", "help"):
+        print(__doc__.strip())
+        return 0
+
+    if sub == "status":
+        cmd_status()
+        return 0
+
+    if sub == "list":
+        snaps = list_snapshots()
+        if not snaps:
+            print("ℹ️ Chưa có snapshot nào. Dùng 'free-ai-restore factory' để khôi phục bản gốc APK.")
+            return 0
+        print(f"📦 Danh sách snapshot ({len(snaps)} bản, mới nhất ở trên):")
+        for idx, name in enumerate(snaps, 1):
+            sd = os.path.join(SNAP_DIR, name)
+            cnt = sum(1 for f in CORE_FILES if os.path.isfile(os.path.join(sd, f)))
+            print(f"  {idx:2d}. {name}  ({cnt} file)")
+        return 0
+
+    if sub == "backup":
+        note = "_".join(args[1:]) if len(args) > 1 else "manual"
+        create_backup(note)
+        return 0
+
+    if sub == "factory":
+        ok = restore_from_dir(SEED_DIR, "APK Factory")
+        return 0 if ok else 1
+
+    if sub == "last":
+        snaps = list_snapshots()
+        for name in snaps:
+            sd = os.path.join(SNAP_DIR, name)
+            if not check_syntax(sd):
+                ok = restore_from_dir(sd, f"snapshot/{name}")
+                return 0 if ok else 1
+        print("⚠️ Không có snapshot hợp lệ → tự động chuyển sang khôi phục bản gốc APK (factory)...")
+        ok = restore_from_dir(SEED_DIR, "APK Factory")
+        return 0 if ok else 1
+
+    # Restore specific snapshot by exact name or prefix/index
+    snaps = list_snapshots()
+    target = None
+    if sub.isdigit():
+        idx = int(sub)
+        if 1 <= idx <= len(snaps):
+            target = snaps[idx - 1]
+    else:
+        for name in snaps:
+            if name == args[0] or name.startswith(args[0]):
+                target = name
+                break
+    if not target:
+        print(f"❌ Không tìm thấy snapshot '{args[0]}'. Gõ 'free-ai-restore list' để xem danh sách.")
+        return 1
+    ok = restore_from_dir(os.path.join(SNAP_DIR, target), f"snapshot/{target}")
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
