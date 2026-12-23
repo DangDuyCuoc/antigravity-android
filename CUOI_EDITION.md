@@ -69,6 +69,9 @@
 - **`FreeAgentHost.java`**: Tự phát hiện cài đè APK (`PackageInfo.lastUpdateTime`) để ghi đè khôi phục 8 file lõi sạch (giữ nguyên 100% API Key ở `api_keys_local.json`, `secrets.vault`, `user_profile.json`, lịch sử chat); tự cứu hộ (Auto Self-Heal) nếu Free AI bị lỗi cú pháp không mở được Port `5050`.
 - **`env/overlay/bin/free-ai-restore` + `agent_core.py`**: Tự động chụp snapshot 8 file lõi vào `.snapshots/` trước khi Free AI sửa code; cung cấp lệnh `free-ai-restore` (`last` / `list` / `backup` / `factory` / `status`) chạy được từ cả Terminal gốc Antigravity lẫn Free AI.
 
+### I. Nhảy đúng đoạn chat Antigravity chính chủ khi bấm thông báo (`v2.4.9`)
+- **`NotificationHandler.java` + `MainActivity.java`**: Nhận diện thẻ `agy_chat:<conversation_id>` / `agy_need:<conversation_id>` từ hook `Stop`/`PreToolUse`, tách riêng `Intent` URI từng đoạn chat và tự động điều hướng TanStack Router của Antigravity WebView thẳng vào `/c/<conversation_id>`.
+
 ---
 
 ## 3. Lưu ý QUAN TRỌNG cho AI khi sửa code & build bản mới

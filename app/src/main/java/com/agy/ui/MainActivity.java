@@ -318,6 +318,27 @@ public class MainActivity extends Activity
             freeAgentHost.showFreeModeWithSession(sid);
         } else if ("agy".equals(target)) {
             freeAgentHost.showPrimaryMode();
+            if (sid != null && !sid.isEmpty() && webViewHost != null && webViewHost.getWebView() != null) {
+                final String cid = sid;
+                handler.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (webViewHost == null || webViewHost.getWebView() == null) {
+                            return;
+                        }
+                        String js = "(function(cid){"
+                                + "var target='/c/'+encodeURIComponent(cid);"
+                                + "if(window.location.hash && window.location.hash.indexOf('#/')===0){"
+                                + "  if(window.location.hash!=='#'+target){window.location.hash='#'+target;}"
+                                + "}else if(window.location.pathname!==target){"
+                                + "  window.history.pushState(null,'',target);"
+                                + "  window.dispatchEvent(new PopStateEvent('popstate'));"
+                                + "}"
+                                + "})(" + org.json.JSONObject.quote(cid) + ");";
+                        webViewHost.getWebView().evaluateJavascript(js, null);
+                    }
+                }, 250);
+            }
         }
     }
 
