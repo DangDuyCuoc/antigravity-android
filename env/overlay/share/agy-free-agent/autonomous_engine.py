@@ -1853,6 +1853,13 @@ def scan_lan(subnet="", mode="fast", vault_data=None):
         rec = {"ip": ip}
         if ip == local_ip:
             rec["is_self"] = True
+            if not vendor or vendor == "unknown":
+                try:
+                    model_p = subprocess.run(["getprop", "ro.product.model"], capture_output=True, text=True, timeout=1.5)
+                    model_str = (model_p.stdout or "").strip()
+                except Exception:
+                    model_str = ""
+                vendor = f"Máy hiện tại ({model_str})" if model_str else "Máy hiện tại (Android)"
         if hostname:
             rec["hostname"] = hostname
         if mac:

@@ -220,6 +220,7 @@ public class MainActivity extends Activity
             freeAgentHost.showSwitcherButton();
         }
         deliverPendingSharedText();
+        handleNotificationRoute(getIntent());
     }
 
     private void deliverPendingSharedText() {
@@ -299,6 +300,25 @@ public class MainActivity extends Activity
         super.onNewIntent(intent);
         setIntent(intent);
         deliverPendingSharedText();
+        handleNotificationRoute(intent);
+    }
+
+    private void handleNotificationRoute(Intent intent) {
+        if (intent == null || freeAgentHost == null) {
+            return;
+        }
+        String target = intent.getStringExtra("agy_notif_target");
+        if (target == null || target.isEmpty()) {
+            return;
+        }
+        String sid = intent.getStringExtra("agy_notif_session");
+        intent.removeExtra("agy_notif_target");
+        intent.removeExtra("agy_notif_session");
+        if ("free".equals(target)) {
+            freeAgentHost.showFreeModeWithSession(sid);
+        } else if ("agy".equals(target)) {
+            freeAgentHost.showPrimaryMode();
+        }
     }
 
     @Override

@@ -59,7 +59,7 @@ public final class NotificationHandler {
         }
     }
 
-    private PendingIntent buildLaunchIntent(int requestCode) {
+    private PendingIntent buildLaunchIntent(int requestCode, String tag) {
         try {
             Intent launch = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
             if (launch == null) {
@@ -68,6 +68,12 @@ public final class NotificationHandler {
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
                     | Intent.FLAG_ACTIVITY_SINGLE_TOP
                     | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            if (tag != null && tag.startsWith("free_ai:")) {
+                launch.putExtra("agy_notif_target", "free");
+                launch.putExtra("agy_notif_session", tag.substring("free_ai:".length()));
+            } else {
+                launch.putExtra("agy_notif_target", "agy");
+            }
             int flags = PendingIntent.FLAG_UPDATE_CURRENT;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 flags |= FLAG_IMMUTABLE_COMPAT;
@@ -123,7 +129,7 @@ public final class NotificationHandler {
                     .setOngoing(ongoing)
                     .setAutoCancel(!ongoing);
 
-            PendingIntent contentIntent = buildLaunchIntent(id);
+            PendingIntent contentIntent = buildLaunchIntent(id, tag);
             if (contentIntent != null) {
                 builder.setContentIntent(contentIntent);
             }

@@ -60,6 +60,10 @@
 - **`FreeAgentHost.java`**: Đồng bộ trọn bộ biến môi trường Antigravity (`OPENSSL_CONF`, `SSL_CERT_FILE`, `CURL_CA_BUNDLE`, `GIT_CONFIG_NOSYSTEM`, `runtime/bin` trong `PATH`) và rút gọn màn hình chờ 1 dòng `(Port 5050)`.
 - **`env/overlay/share/agy-free-agent/`**: Giao diện tối Antigravity chuẩn, bảng Markdown có màu, Lightbox bấm xem ảnh phóng to, bảng Tổng quan phiên + Terminal `>_` kiểu Termux (nút `Copy`, timeout 300s), thông báo native `agy-notify` trên SSE stream.
 
+### G. Điều hướng thông báo thông minh & Quét mạng OS thật (`v2.4.7`)
+- **`NotificationHandler.java` + `MainActivity.java` + `FreeAgentHost.java`**: Bấm vào thông báo của **Free AI** tự động chuyển sang Free AI và mở đúng đoạn chat (`session_id`) vừa xong; bấm thông báo của **Antigravity** tự động chuyển về màn hình Antigravity gốc.
+- **`autonomous_engine.py`**: Nâng cấp `scan_lan` với cổng `62078/TCP` (Apple iOS), `7000` (AirPlay), `8008/8009` (Android/Google Cast), `5357` (Windows WSD), truy vấn mDNS UDP `5353` thật và hiển thị tên model thật của máy hiện tại.
+
 ---
 
 ## 3. Lưu ý QUAN TRỌNG cho AI khi sửa code & build bản mới

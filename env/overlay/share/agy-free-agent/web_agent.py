@@ -3053,9 +3053,11 @@ class ChatRunManager:
                 if not result.get("cancelled"):
                     _ntitle = "⚡ " + (session.get("title") or "AI Free đã xong việc")[:48]
                     _nbody = (result.get("reply") or "Đã hoàn thành tác vụ.").strip()
+                    _ntag = f"free_ai:{session.get('id', 'latest')}"
                     threading.Thread(
                         target=core.send_android_notification,
                         args=(_ntitle, _nbody),
+                        kwargs={"tag": _ntag},
                         daemon=True
                     ).start()
             except Exception as ex:

@@ -3336,12 +3336,9 @@ def _ensure_termux_external_apps():
         pass
 
 
-def send_android_notification(title, content, open_url="http://localhost:5000/"):
+def send_android_notification(title, content, open_url="http://localhost:5000/", tag=None):
     """
-    Gửi thông báo Android gốc trực tiếp từ Termux (termux-notification)
-    để điện thoại báo chuông + rung + popup NGAY LẬP TỨC kể cả khi đang xem YouTube
-    hoặc tắt màn hình (không bị Android đóng băng như trình duyệt Chrome).
-    Trả về True nếu gửi thành công qua Termux:API, ngược lại False.
+    Gửi thông báo Android gốc (ưu tiên agy-notify của Antigravity, hỗ trợ --tag để bấm vào mở đúng đoạn chat).
     """
     import shutil
     clean_title = _clean_notif_text(title, max_len=64)
@@ -3355,12 +3352,16 @@ def send_android_notification(title, content, open_url="http://localhost:5000/")
             cand_agy = os.path.join(prefix, "bin", "agy-notify")
             if os.path.exists(cand_agy):
                 agy_notify = cand_agy
+    if not agy_notify and os.path.exists("/data/user/0/com.agy/files/usr/bin/agy-notify"):
+        agy_notify = "/data/user/0/com.agy/files/usr/bin/agy-notify"
     if agy_notify:
         try:
-            res = subprocess.run(
-                [agy_notify, "post", "-t", clean_title, "-m", clean_body],
-                capture_output=True, text=True, timeout=6
-            )
+            cmd_agy = [agy_notify, "post", "-t", clean_title, "-m", clean_body, "--channel", "finished"]
+            if tag:
+                cmd_agy += ["--tag", str(tag)]
+            else:
+                cmd_agy += ["--tag", "free_ai:latest"]
+            res = subprocess.run(cmd_agy, capture_output=True, text=True, timeout=6)
             if res.returncode == 0:
                 return True
         except Exception:

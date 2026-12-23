@@ -74,6 +74,7 @@ public final class FreeAgentHost {
     private boolean freeModeActive = false;
     private boolean destroyed = false;
     private boolean serverLoaded = false;
+    private String pendingSessionId = null;
 
     public FreeAgentHost(MainActivity activity, FrameLayout rootLayout, WebViewHost primaryHost) {
         this.activity = activity;
@@ -231,6 +232,33 @@ public final class FreeAgentHost {
         }
     }
 
+    public void showFreeModeWithSession(String sessionId) {
+        if (sessionId != null && !sessionId.isEmpty() && !"latest".equals(sessionId)) {
+            this.pendingSessionId = sessionId;
+        }
+        showFreeMode();
+        if (serverLoaded && freeWebView != null) {
+            dispatchPendingSession();
+        }
+    }
+
+    private void dispatchPendingSession() {
+        final String sid = this.pendingSessionId;
+        if (sid == null || sid.isEmpty() || freeWebView == null) {
+            return;
+        }
+        this.pendingSessionId = null;
+        mainHandler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (!destroyed && freeWebView != null) {
+                    String js = "window.switchSession && window.switchSession(" + org.json.JSONObject.quote(sid) + ");";
+                    freeWebView.evaluateJavascript(js, null);
+                }
+            }
+        }, 350);
+    }
+
     public void showFreeMode() {
         freeModeActive = true;
         ensureFreeWebView();
@@ -270,6 +298,14 @@ public final class FreeAgentHost {
                     return false;
                 }
                 return super.shouldOverrideUrlLoading(view, url);
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                if (url != null && url.startsWith(BASE_URL)) {
+                    dispatchPendingSession();
+                }
             }
         });
         freeWebView.setWebChromeClient(new WebChromeClient() {
