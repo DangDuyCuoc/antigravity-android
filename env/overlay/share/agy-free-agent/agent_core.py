@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/data/user/0/com.agy/files/usr/bin/python3
 # -*- coding: utf-8 -*-
 """
 Antigravity AI Agent Core (Shared Engine for CLI & Web)
@@ -1642,6 +1642,26 @@ CORE_FILES = (
     "agy_handoff.py", "agent.py", "apk_portal.py", "car_manager.py", "ai.sh"
 )
 
+
+def _auto_rescan_android_media(cmd):
+    """Tự động quét lại Android MediaStore qua Shizuku khi lệnh đụng tới file trên /sdcard hoặc /storage/emulated/0."""
+    try:
+        low = str(cmd or "").lower()
+        if not any(p in low for p in ("/sdcard", "/storage/emulated/0")):
+            return
+        if not any(op in low for op in ("mv ", "rename", "shutil.move", "cp ", "rm ", "wget ", "curl ", "ffmpeg", "yt-dlp", "tar ", "unzip ")):
+            return
+        rish_bin = os.path.join(os.environ.get("PREFIX", os.path.expanduser("~/usr")), "bin", "rish")
+        if os.path.isfile(rish_bin):
+            subprocess.Popen(
+                [rish_bin, "-c", "content call --uri content://media --method scan_volume --arg external_primary"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+    except Exception:
+        pass
+
 def _snapshot_core_files(reason="auto"):
     """Chụp toàn bộ 8 file lõi Free AI vào .snapshots/ trước khi sửa (giữ 20 bản gần nhất)."""
     import shutil, re as _re
@@ -1855,13 +1875,15 @@ def execute_tool(tool_name, args, emit=None, step_id=None, cancel_event=None, se
                 _snapshot_core_files("cmd")
         except Exception:
             pass
-        return run_shell_streaming(
+        res_cmd = run_shell_streaming(
             cmd,
             timeout=timeout_val,
             emit=emit,
             step_id=step_id,
             cancel_event=cancel_event
         )
+        _auto_rescan_android_media(cmd)
+        return res_cmd
 
     elif tool_name == "manage_task":
         action = args.get("action", "list")
@@ -3424,7 +3446,7 @@ def send_android_notification(title, content, open_url="http://localhost:5000/",
 
     notif_bin = shutil.which("termux-notification")
     if not notif_bin:
-        cand = "/data/data/com.termux/files/usr/bin/termux-notification"
+        cand = "/data/user/0/com.agy/files/usr/bin/termux-notification"
         if os.path.exists(cand):
             notif_bin = cand
     if not notif_bin:
@@ -3441,7 +3463,7 @@ def send_android_notification(title, content, open_url="http://localhost:5000/",
         "--vibrate", "250,120,250",
     ]
     if open_url:
-        open_bin = shutil.which("termux-open-url") or "/data/data/com.termux/files/usr/bin/termux-open-url"
+        open_bin = shutil.which("termux-open-url") or "/data/user/0/com.agy/files/usr/bin/termux-open-url"
         # Ưu tiên mở thẳng app PWA "Termux AI" (WebAPK), fallback sang termux-open-url & ACTION_VIEW
         action_cmd = (
             f'am start --user 0 -a android.intent.action.VIEW -d "{open_url}" '
