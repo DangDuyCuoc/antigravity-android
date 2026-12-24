@@ -1,0 +1,16 @@
+#!/data/user/0/com.agy/files/usr/bin/python3
+import sys
+D="/data/user/0/com.agy/files/.gemini/config/AIAgent"
+sys.path.insert(0,D)
+from autonomous_engine import SecretVault
+d=SecretVault(D).load()
+want=sys.argv[1:]
+def m(x):
+    s=str(x)
+    return s[:4]+"…"+s[-4:] if len(s)>12 else "***"
+for k,v in d.items():
+    if want and k not in want: continue
+    print(k+":")
+    if isinstance(v,dict):
+        for a,b in v.items(): print("  ",a,"=",m(b) if isinstance(b,str) and any(t in a.lower() for t in ("token","pass","key","secret")) else b if not isinstance(b,(dict,list)) else "{...}")
+    else: print("  ",m(v))

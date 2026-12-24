@@ -22,6 +22,7 @@ import subprocess
 import ssl
 import urllib.request
 import urllib.error
+import re
 
 # Tự động cấu hình CA certificate bundle khi chạy trong Antigravity Android
 def _configure_ssl_certs():
@@ -3532,16 +3533,25 @@ def send_android_notification(title, content, open_url="http://localhost:5000/",
         agy_notify = "/data/user/0/com.agy/files/usr/bin/agy-notify"
     if agy_notify:
         try:
-            cmd_agy = [agy_notify, "post", "-t", clean_title, "-m", clean_body, "--channel", "finished"]
+            cmd_agy = [agy_notify, "post", "-t", clean_title, "-m", clean_body, "--channel", "agy_finished"]
             if tag:
                 cmd_agy += ["--tag", str(tag)]
             else:
                 cmd_agy += ["--tag", "free_ai:latest"]
-            res = subprocess.run(cmd_agy, capture_output=True, text=True, timeout=6)
+            res = subprocess.run(cmd_agy, capture_output=True, text=True, timeout=15)
+            try:
+                with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "notify.log"), "a", encoding="utf-8") as _lf:
+                    _lf.write("%s rc=%s tag=%s title=%s err=%s\n" % (time.strftime("%H:%M:%S"), res.returncode, tag, clean_title[:30], (res.stderr or "")[:80].strip()))
+            except Exception:
+                pass
             if res.returncode == 0:
                 return True
-        except Exception:
-            pass
+        except Exception as _e:
+            try:
+                with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "notify.log"), "a", encoding="utf-8") as _lf:
+                    _lf.write("%s EXC %s\n" % (time.strftime("%H:%M:%S"), _e))
+            except Exception:
+                pass
 
     notif_bin = shutil.which("termux-notification")
     if not notif_bin:
