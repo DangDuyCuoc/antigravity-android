@@ -95,7 +95,7 @@ PROVIDER_CONFIG_FILE = os.path.join(AI_DIR, "provider_config.json")
 
 LESSONS_FILE = os.path.join(AI_DIR, "lessons.md")
 
-def load_lessons_text(max_chars=1800):
+def load_lessons_text(max_chars=3200):
     try:
         if os.path.isfile(LESSONS_FILE):
             txt = open(LESSONS_FILE, "r", encoding="utf-8", errors="ignore").read().strip()
@@ -104,6 +104,38 @@ def load_lessons_text(max_chars=1800):
     except Exception:
         pass
     return ""
+
+
+PLAYBOOKS_DIR = os.path.join(AI_DIR, "playbooks")
+_PLAYBOOK_TRIGGERS = (
+    ("files_android.md", ("file", "tệp", "download", "sdcard", "dọn", "đổi tên", "rename", "video", "mp4", "mp3", "thư mục", "ảnh", "media", "backup")),
+    ("server_ha_net.md", ("server", "p6-06", "ssh", "docker", "radarr", "transmission", "phim", "home assistant", "ha ", "điện năng", "evn", "quét mạng", "scan", "lan", "wifi", "ip ", "mac ", "adguard")),
+    ("coding_debug.md", ("code", "python", "bash", "script", "lỗi", "bug", "debug", "build", "apk", "git", "github", "web", "html", "js", "api", "nâng cấp", "tối ưu", "sửa hàm")),
+    ("hardware_auto.md", ("amply", "nguồn xung", "mạch", "tụ ", "mosfet", "ic ", "tv", "loa", "pc", "laptop", "ram", "ssd", "bios", "ô tô", "xe ", "ắc quy", "obd", "adb", "màn hình xe")),
+)
+
+def _load_relevant_playbook(messages_payload=None, max_chars=1600):
+    if not messages_payload or not os.path.isdir(PLAYBOOKS_DIR):
+        return ""
+    user_text = ""
+    for msg in reversed(messages_payload):
+        if msg.get("role") == "user":
+            user_text = " ".join(str(p.get("text") or "") for p in (msg.get("parts") or []) if isinstance(p, dict)).lower()
+            break
+    if not user_text:
+        return ""
+    picked = []
+    for fname, kws in _PLAYBOOK_TRIGGERS:
+        if any(k in user_text for k in kws):
+            fp = os.path.join(PLAYBOOKS_DIR, fname)
+            if os.path.isfile(fp):
+                picked.append(open(fp, "r", encoding="utf-8", errors="ignore").read().strip())
+        if len(picked) >= 2:
+            break
+    if not picked:
+        return ""
+    combined = "\n\n".join(picked)[:max_chars]
+    return "\n\n" + combined
 
 def append_lesson(rule_text):
     rule = re.sub(r"\s+", " ", str(rule_text or "")).strip().lstrip("-•* ").strip()
@@ -737,7 +769,7 @@ secret_redactor.register_from_profile(get_user_profile())
 secret_vault.register_with_redactor(secret_redactor)
 
 
-def get_system_instruction():
+def get_system_instruction(messages_payload=None):
     profile = get_user_profile()
     secret_redactor.register_from_profile(profile)
     name = profile.get("name", "Chú Cuội")
@@ -791,6 +823,7 @@ Xưng "{address_me}", gọi "{address_user}". Ngắn gọn, dứt khoát, tự n
         "2) LÀM AN TOÀN: Không dùng regex ASCII xóa mất dấu tiếng Việt; sửa code có sẵn phải đọc đúng đoạn rồi dùng edit_file; dùng lệnh `ai backup` / `ai restore` khi cần bảo vệ file lõi.\n"
         "3) KIỂM CHỨNG THẬT: Chạy xong BẮT BUỘC kiểm tra lại kết quả thật trên hệ thống rồi mới báo thành công. Nếu Chú Cuội nhắc/sửa lỗi mới, gọi `save_lesson` để nhớ vĩnh viễn."
         + load_lessons_text()
+        + _load_relevant_playbook(messages_payload)
         + (
             "\n\n[CHẾ ĐỘ CODE PRO]: Suy luận sâu từng bước, temperature thấp, đọc đủ ngữ cảnh trước khi sửa, sửa tối thiểu và kiểm chứng thực tế."
             if get_agent_mode() == "pro" else ""
@@ -2329,7 +2362,7 @@ def _build_openai_tools():
 
 
 def _gemini_messages_to_openai(messages_payload, allow_image_array=True):
-    oai_msgs = [{"role": "system", "content": get_system_instruction()}]
+    oai_msgs = [{"role": "system", "content": get_system_instruction(messages_payload)}]
     call_counter = 0
     pending_call_ids = []
 
@@ -2956,7 +2989,7 @@ def _call_anthropic_native(provider_id, messages_payload, use_tools=True, emit=N
             "model": model_name,
             "max_tokens": 4096,
             "temperature": temperature_override if temperature_override is not None else (0.1 if is_pro else 0.3),
-            "system": get_system_instruction(),
+            "system": get_system_instruction(messages_payload),
             "messages": anth_msgs
         }
         if anth_tools:
@@ -2997,7 +3030,7 @@ def _call_gemini_native(messages_payload, use_tools=True, emit=None, cancel_even
     body_dict = {
         "contents": messages_payload,
         "system_instruction": {
-            "parts": [{"text": get_system_instruction()}]
+            "parts": [{"text": get_system_instruction(messages_payload)}]
         },
         "generationConfig": {
             "temperature": temperature_override if temperature_override is not None else (0.1 if is_pro else 0.3),
