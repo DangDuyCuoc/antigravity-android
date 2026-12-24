@@ -2996,6 +2996,12 @@ class ChatRunManager:
                         daemon=True
                     ).start()
             except Exception as ex:
+                try:
+                    import traceback as _tb
+                    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "error.log"), "a", encoding="utf-8") as _ef:
+                        _ef.write("=== %s ===\n%s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), _tb.format_exc()))
+                except Exception:
+                    pass
                 run_obj["final_summary"] = {
                     "done": True,
                     "run_id": run_id,
