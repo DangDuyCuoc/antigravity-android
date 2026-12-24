@@ -71,6 +71,7 @@ public final class FreeAgentHost {
 
     private WebView freeWebView;
     private TextView switchButton;
+    private TextView termButton;
     private boolean freeModeActive = false;
     private boolean destroyed = false;
     private boolean serverLoaded = false;
@@ -81,6 +82,7 @@ public final class FreeAgentHost {
         this.rootLayout = rootLayout;
         this.primaryHost = primaryHost;
         createSwitcherButton();
+        createTerminalButton();
     }
 
     private int dp(int v) {
@@ -183,6 +185,124 @@ public final class FreeAgentHost {
         rootLayout.addView(switchButton, lp);
     }
 
+    @SuppressLint("ClickableViewAccessibility")
+    private void createTerminalButton() {
+        termButton = new TextView(activity);
+        termButton.setText(">_");
+        termButton.setTextColor(Color.WHITE);
+        termButton.setTextSize(13f);
+        termButton.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        termButton.setGravity(Gravity.CENTER);
+        termButton.setPadding(dp(11), dp(7), dp(11), dp(7));
+        if (Build.VERSION.SDK_INT >= 21) {
+            termButton.setElevation(dp(8));
+        }
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(18));
+        bg.setColor(0xE6111827);
+        bg.setStroke(dp(1), 0xFF34D399);
+        termButton.setBackground(bg);
+
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT
+        );
+        lp.gravity = Gravity.TOP | Gravity.START;
+
+        DisplayMetrics dm = activity.getResources().getDisplayMetrics();
+        final SharedPreferences prefs = activity.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        float defaultX = Math.max(dp(8), dm.widthPixels - dp(76));
+        float defaultY = Math.round(dm.heightPixels * 0.42f) + dp(48);
+        float savedX = prefs.getFloat("term_btn_x", defaultX);
+        float savedY = prefs.getFloat("term_btn_y", defaultY);
+        termButton.setX(Math.max(0, Math.min(savedX, dm.widthPixels - dp(56))));
+        termButton.setY(Math.max(dp(36), Math.min(savedY, dm.heightPixels - dp(96))));
+        termButton.setVisibility(View.GONE);
+
+        final float touchSlop = dp(8);
+        final float[] downRaw = new float[2];
+        final float[] startPos = new float[2];
+        final boolean[] dragging = new boolean[1];
+        termButton.setOnTouchListener(new View.OnTouchListener() {
+            @Override
+            public boolean onTouch(View v, MotionEvent e) {
+                switch (e.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        downRaw[0] = e.getRawX();
+                        downRaw[1] = e.getRawY();
+                        startPos[0] = v.getX();
+                        startPos[1] = v.getY();
+                        dragging[0] = false;
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        float dx = e.getRawX() - downRaw[0];
+                        float dy = e.getRawY() - downRaw[1];
+                        if (!dragging[0] && (Math.abs(dx) > touchSlop || Math.abs(dy) > touchSlop)) {
+                            dragging[0] = true;
+                        }
+                        if (dragging[0]) {
+                            int maxW = Math.max(1, rootLayout.getWidth() - v.getWidth());
+                            int maxH = Math.max(1, rootLayout.getHeight() - v.getHeight());
+                            v.setX(Math.max(0, Math.min(startPos[0] + dx, maxW)));
+                            v.setY(Math.max(dp(24), Math.min(startPos[1] + dy, maxH - dp(16))));
+                        }
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        if (dragging[0]) {
+                            prefs.edit().putFloat("term_btn_x", v.getX()).putFloat("term_btn_y", v.getY()).apply();
+                        } else if (e.getActionMasked() == MotionEvent.ACTION_UP) {
+                            openAntigravityTerminal();
+                        }
+                        return true;
+                }
+                return false;
+            }
+        });
+        rootLayout.addView(termButton, lp);
+    }
+
+    /** Switch to Antigravity and send Ctrl+J (toggleBottomPane = Toggle Terminal) to its web UI. */
+    private void openAntigravityTerminal() {
+        if (destroyed) {
+            return;
+        }
+        if (freeModeActive) {
+            showPrimaryMode();
+        }
+        if (primaryHost == null || primaryHost.getWebView() == null) {
+            return;
+        }
+        final WebView wv = primaryHost.getWebView();
+        String js = "(function(){"
+                + "function vis(){var x=document.querySelector('.xterm-helper-textarea');return !!(x&&x.offsetParent!==null);}"
+                + "if(vis()){document.querySelector('.xterm-helper-textarea').focus();return 'focus';}"
+                + "function fire(k,c,kc){var o={key:k,code:c,keyCode:kc,which:kc,ctrlKey:true,bubbles:true,cancelable:true};"
+                + "var t=document.activeElement||document.body;"
+                + "['keydown','keyup'].forEach(function(n){var ev=new KeyboardEvent(n,o);t.dispatchEvent(ev);});}"
+                + "fire('j','KeyJ',74);"
+                + "return 'sent';})();";
+        wv.evaluateJavascript(js, null);
+        mainHandler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (destroyed) {
+                    return;
+                }
+                wv.evaluateJavascript("(function(){var x=document.querySelector('.xterm-helper-textarea');"
+                        + "if(x&&x.offsetParent!==null){x.focus();return 'ok';}return 'none';})();",
+                        new ValueCallback<String>() {
+                            @Override
+                            public void onReceiveValue(String v) {
+                                if (v != null && v.contains("none")) {
+                                    Toast.makeText(activity, "Hãy mở 1 cuộc trò chuyện Antigravity rồi bấm >_ lại", Toast.LENGTH_SHORT).show();
+                                }
+                            }
+                        });
+            }
+        }, 700);
+    }
+
     private void applyButtonStyle(boolean inFreeMode) {
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(dp(18));
@@ -202,7 +322,9 @@ public final class FreeAgentHost {
     public void showSwitcherButton() {
         if (switchButton != null && !destroyed) {
             switchButton.setVisibility(View.VISIBLE);
+            if (termButton != null) { termButton.setVisibility(View.VISIBLE); }
             switchButton.bringToFront();
+            if (termButton != null) { termButton.bringToFront(); }
         }
     }
 
@@ -229,6 +351,7 @@ public final class FreeAgentHost {
         applyButtonStyle(false);
         if (switchButton != null) {
             switchButton.bringToFront();
+            if (termButton != null) { termButton.bringToFront(); }
         }
     }
 
@@ -269,6 +392,7 @@ public final class FreeAgentHost {
         applyButtonStyle(true);
         if (switchButton != null) {
             switchButton.bringToFront();
+            if (termButton != null) { termButton.bringToFront(); }
         }
         ensureServerAndLoad(false);
     }
