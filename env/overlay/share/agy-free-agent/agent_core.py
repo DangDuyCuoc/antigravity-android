@@ -93,6 +93,34 @@ MAX_TOOL_TURNS = 30         # Cho phép tới 30 bước tự chủ liên tiếp
 
 PROVIDER_CONFIG_FILE = os.path.join(AI_DIR, "provider_config.json")
 
+LESSONS_FILE = os.path.join(AI_DIR, "lessons.md")
+
+def load_lessons_text(max_chars=1800):
+    try:
+        if os.path.isfile(LESSONS_FILE):
+            txt = open(LESSONS_FILE, "r", encoding="utf-8", errors="ignore").read().strip()
+            if txt:
+                return "\n\n[SỔ KINH NGHIỆM BẮT BUỘC TUÂN THỦ — KHÔNG LẶP LẠI LỖI CŨ]\n" + txt[:max_chars]
+    except Exception:
+        pass
+    return ""
+
+def append_lesson(rule_text):
+    rule = re.sub(r"\s+", " ", str(rule_text or "")).strip().lstrip("-•* ").strip()
+    if not rule or len(rule) < 8:
+        return {"ok": False, "error": "Nội dung bài học quá ngắn."}
+    existing = ""
+    if os.path.isfile(LESSONS_FILE):
+        existing = open(LESSONS_FILE, "r", encoding="utf-8", errors="ignore").read()
+    if rule.lower() in existing.lower():
+        return {"ok": True, "message": "Bài học này đã có sẵn trong lessons.md."}
+    with open(LESSONS_FILE, "a", encoding="utf-8") as f:
+        if existing and not existing.endswith("\n"):
+            f.write("\n")
+        f.write(f"- {rule}\n")
+    return {"ok": True, "path": LESSONS_FILE, "saved": rule}
+
+
 # API Keys (3 Providers: Gemini, OpenRouter, Groq) — nạp từ api_keys_local.json để an toàn khi cài đè APK
 API_KEYS_LOCAL_FILE = os.path.join(AI_DIR, "api_keys_local.json")
 _LOCAL_KEYS = {}
@@ -758,8 +786,15 @@ Xưng "{address_me}", gọi "{address_user}". Ngắn gọn, dứt khoát, tự n
 - Khi cần kết nối/kiểm tra máy chủ nội bộ, các dịch vụ (AdGuard, FileBrowser, bộ Movies Radarr/Bazarr/Prowlarr/Transmission...) hoặc chạy lệnh SSH: GỌI NGAY `server_manage(action='status' | 'ssh' | 'vault_summary')` và `ha_control(action='summary')` — KHÔNG tìm trong `user_profile.json`, KHÔNG chạy `nmap -p-` lâu lắc, KHÔNG dùng `web_search` tìm dịch vụ nội bộ!
 - Backup: /sdcard/Backup/ (`<Tên>_hhmm-ddmmyy.tar.gz`, bỏ `backup_`).
 - Đời sống/kiến thức/tử vi tham khảo: trả lời tự nhiên, đủ ý.""" + (
-        "\n\n[CHẾ ĐỘ CODE PRO]: Suy luận sâu từng bước, temperature thấp, đọc đủ ngữ cảnh trước khi sửa, sửa tối thiểu và kiểm chứng thực tế."
-        if get_agent_mode() == "pro" else ""
+        "\n\n[KỶ LUẬT CHỐNG LÀM ẨU — 3 BƯỚC BẮT BUỘC]\n"
+        "1) HIỂU ĐÚNG: Đọc kỹ yêu cầu, không suy diễn bừa. Khi xử lý hàng loạt (>3 file) phải kiểm tra kỹ quy tắc giữ nguyên tiếng Việt có dấu (UTF-8), giữ đúng đuôi file, chống trùng tên.\n"
+        "2) LÀM AN TOÀN: Không dùng regex ASCII xóa mất dấu tiếng Việt; sửa code có sẵn phải đọc đúng đoạn rồi dùng edit_file; dùng lệnh `ai backup` / `ai restore` khi cần bảo vệ file lõi.\n"
+        "3) KIỂM CHỨNG THẬT: Chạy xong BẮT BUỘC kiểm tra lại kết quả thật trên hệ thống rồi mới báo thành công. Nếu Chú Cuội nhắc/sửa lỗi mới, gọi `save_lesson` để nhớ vĩnh viễn."
+        + load_lessons_text()
+        + (
+            "\n\n[CHẾ ĐỘ CODE PRO]: Suy luận sâu từng bước, temperature thấp, đọc đủ ngữ cảnh trước khi sửa, sửa tối thiểu và kiểm chứng thực tế."
+            if get_agent_mode() == "pro" else ""
+        )
     )
 
 
@@ -812,6 +847,20 @@ TOOLS_DECLARATION = [
                         }
                     },
                     "required": ["action"]
+                }
+            },
+            {
+                "name": "save_lesson",
+                "description": "Save a permanent practical lesson/rule into lessons.md so Free AI never repeats the same mistake in future chats. Call this whenever the user corrects a mistake or teaches a new preference/rule.",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "rule": {
+                            "type": "STRING",
+                            "description": "Short, clear Vietnamese rule to remember permanently."
+                        }
+                    },
+                    "required": ["rule"]
                 }
             },
             {
@@ -1907,6 +1956,9 @@ def execute_tool(tool_name, args, emit=None, step_id=None, cancel_event=None, se
         except Exception as e:
             return {"error": f"Lỗi tải URL {url}: {str(e)}"}
 
+    elif tool_name == "save_lesson":
+        return append_lesson(args.get("rule", ""))
+
     elif tool_name == "grep_search":
         import re
         pattern = str(args.get("pattern", "")).strip()
@@ -2715,6 +2767,26 @@ OPENROUTER_VISION_MODELS = [
 
 
 # ----------------- GEMINI API FAILOVER (MULTI-PROVIDER ROUTER) -----------------
+
+_COMPLEX_TASK_KEYWORDS = (
+    "code", "sửa", "fix", "lỗi", "bug", "build", "apk", "python", "bash", "script",
+    "dọn", "đổi tên", "rename", "xóa", "di chuyển", "backup", "restore", "khôi phục",
+    "server", "ssh", "docker", "home assistant", "quét mạng", "scan", "adb", "xe hơi",
+    "phân tích", "tối ưu", "nâng cấp", "cài đặt", "triển khai", "kiểm tra", "log"
+)
+
+def _is_complex_task(messages_payload, turn=1):
+    if turn >= 2:
+        return True
+    for msg in reversed(messages_payload or []):
+        if msg.get("role") == "user":
+            txt = " ".join(str(p.get("text") or "") for p in (msg.get("parts") or []) if isinstance(p, dict)).lower()
+            if len(txt) > 180 or any(kw in txt for kw in _COMPLEX_TASK_KEYWORDS):
+                return True
+            break
+    return False
+
+
 def call_gemini(messages_payload, use_tools=True, emit=None, cancel_event=None, turn=1, temperature_override=None):
     """
     Bộ định tuyến thông minh theo loại nội dung (bất kể đang chọn Key nào):
@@ -2750,7 +2822,10 @@ def call_gemini(messages_payload, use_tools=True, emit=None, cancel_event=None, 
 
     # Chế độ Code Pro (không có ảnh / file quá dài): ưu tiên "Não lớn trước, Não nhỏ sau"
     # Gemini Flash -> Groq 120B (reasoning high) -> OpenRouter 1M (Nemotron/ToolCall/Flint) -> Gemini Lite (Thinking)
-    is_pro_text = (get_agent_mode() == "pro") and (not has_image) and (not long_file)
+    auto_deep = _is_complex_task(messages_payload, turn=turn)
+    if auto_deep and temperature_override is None:
+        temperature_override = 0.2
+    is_pro_text = ((get_agent_mode() == "pro") or auto_deep) and (not has_image) and (not long_file)
     if is_pro_text and active_pid == "gemini":
         pro_plan = [
             ("gemini", ["gemini-3-flash-preview"]),
