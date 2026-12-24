@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/data/user/0/com.agy/files/usr/bin/python3
 # -*- coding: utf-8 -*-
 """
 Antigravity -> Free AI Agent Context Handoff Bridge
@@ -81,11 +81,46 @@ def _read_jsonl_steps(transcript_path):
     return steps
 
 
+def _load_real_titles(brain_dir):
+    titles = {}
+    app_dir = os.path.dirname(os.path.abspath(brain_dir))
+    # 1. Read conversation_summaries.db (SQLite read-only)
+    db_path = os.path.join(app_dir, "conversation_summaries.db")
+    if os.path.isfile(db_path):
+        try:
+            import sqlite3
+            conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+            for cid, t in conn.execute("SELECT conversation_id, title FROM conversation_summaries"):
+                if cid and t and str(t).strip():
+                    titles[str(cid).strip()] = str(t).strip()
+            conn.close()
+        except Exception:
+            pass
+    # 2. Override with user-renamed titles in annotations/<cid>.pbtxt
+    ann_dir = os.path.join(app_dir, "annotations")
+    if os.path.isdir(ann_dir):
+        try:
+            for fn in os.listdir(ann_dir):
+                if not fn.endswith(".pbtxt"):
+                    continue
+                cid = fn[:-6]
+                raw = open(os.path.join(ann_dir, fn), "r", encoding="utf-8", errors="ignore").read()
+                m = re.search(r'title\s*:\s*"((?:\\.|[^"\\])*)"', raw)
+                if m:
+                    t = m.group(1).replace('\\"', '"').replace('\\\\', '\\').strip()
+                    if t:
+                        titles[cid] = t
+        except Exception:
+            pass
+    return titles
+
+
 def list_conversations(limit=12):
     brain = get_brain_dir()
     if not os.path.isdir(brain):
         return []
 
+    real_titles = _load_real_titles(brain)
     items = []
     try:
         for cid in os.listdir(brain):
@@ -120,7 +155,7 @@ def list_conversations(limit=12):
                     if not first_user:
                         first_user = txt
                     last_user = txt
-        title = _truncate(first_user.replace("\n", " "), 72) or f"Phiên {cid[:8]}"
+        title = real_titles.get(cid) or _truncate(first_user.replace("\n", " "), 72) or f"Phiên {cid[:8]}"
         preview = _truncate(last_user.replace("\n", " "), 120)
         arts = [os.path.basename(a) for a in _list_artifacts(conv_dir)]
         updated_str = datetime.datetime.fromtimestamp(mtime).strftime("%H:%M %d/%m") if mtime else ""

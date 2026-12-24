@@ -690,84 +690,11 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button class="icon-btn" onclick="clearCurrentChat()" title="Xóa nội dung đoạn chat">
         <svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
       </button>
-      <button class="icon-btn" onclick="openWorkspaceSheet('overview')" title="Tổng quan phiên &amp; Terminal">
-        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+      <button class="icon-btn" onclick="openNativeTerminal()" title="Mở full cửa sổ Terminal agy:~ $">
+        <svg viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
       </button>
     </div>
   </header>
-
-  <!-- Workspace Overview & Built-in Terminal Sheet -->
-  <div id="ws-overlay" onclick="if(event.target===this)closeWorkspaceSheet()">
-    <div id="ws-sheet">
-      <div class="ws-handle"></div>
-      <div class="ws-topbar">
-        <div class="ws-tabs">
-          <button id="ws-btn-overview" class="ws-tab-btn active" onclick="switchWsTab('overview')">📋 Tổng quan</button>
-          <button id="ws-btn-term" class="ws-tab-btn" onclick="switchWsTab('term')">&#62;_ Terminal</button>
-        </div>
-        <button class="icon-btn" onclick="closeWorkspaceSheet()" title="Đóng" style="width:30px;height:30px;">✕</button>
-      </div>
-
-      <!-- Tab 1: Overview -->
-      <div id="ws-tab-overview" class="ws-body">
-        <div>
-          <div class="ws-sec-head">Files Changed <span id="ws-files-cnt" class="ws-count">0</span></div>
-          <div id="ws-files-list" class="ws-list"></div>
-        </div>
-        <div>
-          <div class="ws-sec-head">Uploads <span id="ws-uploads-cnt" class="ws-count">0</span></div>
-          <div id="ws-uploads-list" class="ws-list"></div>
-        </div>
-        <div>
-          <div class="ws-sec-head">Background Tasks <span id="ws-tasks-cnt" class="ws-count">0</span></div>
-          <div id="ws-tasks-list" class="ws-list"></div>
-        </div>
-        <div>
-          <div class="ws-sec-head">Terminals <span class="ws-count">1</span></div>
-          <div class="ws-list">
-            <div class="ws-row" onclick="switchWsTab('term')">
-              <div class="ws-row-main">
-                <span style="color:#38bdf8;font-family:monospace;font-weight:700;">&#62;_</span>
-                <div>
-                  <div class="ws-row-name">bash</div>
-                  <div id="ws-term-cwd-preview" class="ws-row-sub">Antigravity Android Shell</div>
-                </div>
-              </div>
-              <span style="color:#71717a;font-size:0.78rem;">Mở ›</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Quick File Viewer -->
-      <div id="ws-file-viewer" class="ws-file-viewer">
-        <div class="ws-file-head">
-          <span id="ws-file-path" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
-          <button onclick="closeWsFileViewer()" style="background:#27272a;color:#f4f4f5;border:none;border-radius:6px;padding:3px 9px;font-size:0.74rem;cursor:pointer;flex-shrink:0;">← Quay lại</button>
-        </div>
-        <pre id="ws-file-content" class="ws-file-pre"></pre>
-      </div>
-
-      <!-- Tab 2: Built-in Bash Terminal (Termux / CMD style) -->
-      <div id="ws-tab-term">
-        <div id="term-screen" onclick="document.getElementById('term-cmd-input').focus()">
-          <div id="term-output"></div>
-          <form class="term-prompt-line" onsubmit="event.preventDefault(); runTermCmd(); return false;">
-            <span class="term-ps1">agy:<span id="term-ps1-dir" class="term-ps1-dir">~</span> $</span>
-            <input id="term-cmd-input" type="text" enterkeyhint="send" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" onkeydown="handleTermKey(event)">
-          </form>
-        </div>
-        <div class="term-keys-bar">
-          <button type="button" class="term-key-btn" onclick="termHistNav(-1)">↑</button>
-          <button type="button" class="term-key-btn" onclick="termHistNav(1)">↓</button>
-          <button type="button" class="term-key-btn" onclick="runTermQuick('cd ~')">~</button>
-          <button type="button" class="term-key-btn" onclick="runTermQuick('cd /sdcard')">/sdcard</button>
-          <button type="button" class="term-key-btn" onclick="copyTermOutput(this)">📋 Copy</button>
-          <button type="button" class="term-key-btn" onclick="runTermQuick('clear')">clear</button>
-        </div>
-      </div>
-    </div>
-  </div>
 
   <!-- Fullscreen Image Viewer (Lightbox) -->
   <div id="img-lightbox" onclick="if(event.target===this)closeImgLightbox()">
@@ -785,7 +712,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <div style="padding:12px 16px;font-size:13px;color:#a1a1aa;border-bottom:1px solid #27272a;">
         Đọc ngữ cảnh &amp; kế hoạch gần nhất bên Antigravity để AI Free làm tiếp đúng chỗ đang dang dở.
         <div style="margin-top:10px;display:flex;gap:8px;">
-          <button onclick="runAgyHandoff('latest', true)" style="flex:1;padding:10px 12px;border:none;border-radius:10px;background:#f4f4f5;color:#09090b;font-weight:700;font-size:13px;cursor:pointer;">🚀 Tiếp sức phiên mới nhất &amp; chạy ngay</button>
+          <button onclick="runAgyHandoff('latest', false)" style="flex:1;padding:10px 12px;border:none;border-radius:10px;background:#f4f4f5;color:#09090b;font-weight:700;font-size:13px;cursor:pointer;">🚀 Tiếp sức phiên mới nhất &amp; chạy ngay</button>
         </div>
       </div>
       <div id="handoff-list" style="padding:10px 14px;overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:8px;">
@@ -1142,7 +1069,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
           } else {
             sb.innerHTML = items.slice(0, 6).map(c => {
               const title = (c.title || c.id).replace(/</g, '&lt;');
-              return `<div class="session-item" onclick="runAgyHandoff('${c.id}', true)">
+              return `<div class="session-item" onclick="runAgyHandoff('${c.id}', false)">
                 <div class="session-info">
                   <div class="session-title">${title}</div>
                   <div class="session-meta">${c.updated_at || ''} • Tiếp sức</div>
@@ -1184,8 +1111,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
               <div style="font-size:11px;color:#71717a;">🕒 ${c.updated_at || ''} • ${c.turns || 0} lượt${arts}</div>
               ${lastU ? `<div style="font-size:12px;color:#a1a1aa;">"${lastU}"</div>` : ''}
               <div style="display:flex;gap:8px;margin-top:2px;">
-                <button onclick="runAgyHandoff('${c.id}', true)" style="flex:1;padding:7px 10px;border:none;border-radius:8px;background:#f4f4f5;color:#09090b;font-weight:700;font-size:12px;cursor:pointer;">⚡ Làm tiếp ngay</button>
-                <button onclick="runAgyHandoff('${c.id}', false)" style="padding:7px 10px;border:1px solid #3f3f46;border-radius:8px;background:transparent;color:#d4d4d8;font-size:12px;cursor:pointer;">Chỉ nạp ngữ cảnh</button>
+                <button onclick="runAgyHandoff('${c.id}', false)" style="flex:1;padding:8px 10px;border:none;border-radius:8px;background:#f4f4f5;color:#09090b;font-weight:700;font-size:12px;cursor:pointer;">⚡ Nạp tóm tắt (chờ Enter)</button>
               </div>
             </div>
           `;
@@ -1215,14 +1141,21 @@ HTML_PAGE = r"""<!DOCTYPE html>
         loadSessionsList();
         const inp = document.getElementById('user-input');
         if (inp) {
-          inp.value = data.suggested_prompt || 'Hãy tiếp tục xử lý công việc dang dở ở trên.';
+          inp.value = data.suggested_prompt || 'Tiếp tục công việc dang dở ở trên.';
+          if (typeof autoResize === 'function') autoResize(inp);
           inp.focus();
-          if (autoSend && typeof handleSend === 'function') {
-            handleSend();
-          }
+          inp.setSelectionRange(inp.value.length, inp.value.length);
         }
       } catch (e) {
         alert('Lỗi kết nối khi tiếp sức: ' + e);
+      }
+    }
+
+    function openNativeTerminal() {
+      if (window.AgyHost && typeof window.AgyHost.openFullTerminal === 'function') {
+        window.AgyHost.openFullTerminal();
+      } else {
+        alert('Mở bằng app Antigravity v2.5.0+ để nhảy thẳng ra full cửa sổ Terminal agy:~ $.');
       }
     }
 

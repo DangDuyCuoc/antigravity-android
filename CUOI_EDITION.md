@@ -72,6 +72,10 @@
 ### I. Nhảy đúng đoạn chat Antigravity chính chủ khi bấm thông báo (`v2.4.9`)
 - **`NotificationHandler.java` + `MainActivity.java`**: Nhận diện thẻ `agy_chat:<conversation_id>` / `agy_need:<conversation_id>` từ hook `Stop`/`PreToolUse`, tách riêng `Intent` URI từng đoạn chat và tự động điều hướng TanStack Router của Antigravity WebView thẳng vào `/c/<conversation_id>`.
 
+### J. Mở full cửa sổ Terminal PTY & Tiếp sức chuẩn tiêu đề (`v2.5.0`)
+- **`FreeAgentHost.java` + `web_agent.py`**: Bỏ nút Tổng quan & Terminal nửa vời bên Free AI; thay bằng nút `>_` góc trên phải mở thẳng full màn hình Terminal PTY `agy:~ $` (`/terminal-standalone`).
+- **`agy_handoff.py` + `web_agent.py`**: Đọc đúng tiêu đề thật cuộc trò chuyện từ `conversation_summaries.db` & `annotations/*.pbtxt`; bấm Tiếp sức chỉ nạp tóm tắt vào ô nhập và chờ người dùng bấm Enter (không tự động gửi).
+
 ---
 
 ## 3. Lưu ý QUAN TRỌNG cho AI khi sửa code & build bản mới

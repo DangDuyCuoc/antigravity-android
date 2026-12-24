@@ -282,6 +282,7 @@ public final class FreeAgentHost {
         freeWebView.setBackgroundColor(0xFF0B0E17);
         WebSettings s = freeWebView.getSettings();
         s.setJavaScriptEnabled(true);
+        freeWebView.addJavascriptInterface(new FreeBridge(), "AgyHost");
         s.setDomStorageEnabled(true);
         s.setDatabaseEnabled(true);
         s.setAllowFileAccess(true);
@@ -569,4 +570,28 @@ public final class FreeAgentHost {
             freeWebView = null;
         }
     }
+
+    private final class FreeBridge {
+        @android.webkit.JavascriptInterface
+        public void openFullTerminal() {
+            mainHandler.post(new Runnable() {
+                @Override
+                public void run() {
+                    if (destroyed) {
+                        return;
+                    }
+                    showPrimaryMode();
+                    if (primaryHost != null && primaryHost.getWebView() != null) {
+                        String js = "(function(){"
+                                + "var t='/terminal-standalone';"
+                                + "if(window.location.hash && window.location.hash.indexOf('#/')===0){window.location.hash='#'+t;}"
+                                + "else{window.history.pushState(null,'',t);window.dispatchEvent(new PopStateEvent('popstate'));}"
+                                + "})();";
+                        primaryHost.getWebView().evaluateJavascript(js, null);
+                    }
+                }
+            });
+        }
+    }
+
 }
