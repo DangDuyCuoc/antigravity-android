@@ -180,7 +180,6 @@ GROQ_KEY = os.environ.get(
 )
 
 MODELS = [
-    "gemini-3-flash-preview",
     "gemini-3.5-flash-lite",
     "gemini-3.1-flash-lite",
     "gemini-3.1-flash-lite-preview",
@@ -206,8 +205,8 @@ PROVIDERS = {
         "models": [
             "nvidia/nemotron-3.5-super-vl:free",
             "nvidia/nemotron-3.5-lightning:free",
-            "scaledown/toolcall:free",
-            "recursive/flint-v1.1:free",
+            "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+            "google/gemma-4-31b-it:free",
             "openrouter/free"
         ]
     },
@@ -2612,7 +2611,7 @@ def call_openai_compat(provider_id, messages_payload, use_tools=True, emit=None,
 
     last_error = "Không thể kết nối tới " + provider["name"]
 
-    for ignore_cooldown in (False, True):
+    for ignore_cooldown in (False,):
         now = time.time()
         for model_name in models_list:
             if cancel_event is not None and cancel_event.is_set():
@@ -2850,7 +2849,7 @@ def call_gemini(messages_payload, use_tools=True, emit=None, cancel_event=None, 
                 "message": "📄 Phát hiện tệp/nội dung dài → tự động dùng Google Gemini / OpenRouter 1M (đọc trọn vẹn không bị cắt)..."
             })
     else:
-        default_fallbacks = ["groq", "openrouter", "gemini"]
+        default_fallbacks = ["gemini", "openrouter", "groq"]
         fallback_order = [active_pid] + [p for p in default_fallbacks if p != active_pid] if active_pid in PROVIDERS else ["gemini", "groq", "openrouter"]
 
     # Chế độ Code Pro (không có ảnh / file quá dài): ưu tiên "Não lớn trước, Não nhỏ sau"
@@ -2858,16 +2857,8 @@ def call_gemini(messages_payload, use_tools=True, emit=None, cancel_event=None, 
     auto_deep = _is_complex_task(messages_payload, turn=turn)
     if auto_deep and temperature_override is None:
         temperature_override = 0.2
-    is_pro_text = ((get_agent_mode() == "pro") or auto_deep) and (not has_image) and (not long_file)
-    if is_pro_text and active_pid == "gemini":
-        pro_plan = [
-            ("gemini", ["gemini-3-flash-preview"]),
-            ("groq", None),
-            ("openrouter", None),
-            ("gemini", [m for m in MODELS if m != "gemini-3-flash-preview"]),
-        ]
-    else:
-        pro_plan = [(pid, OPENROUTER_VISION_MODELS if (has_image and pid == "openrouter") else None) for pid in fallback_order]
+    is_pro_text = False
+    pro_plan = [(pid, OPENROUTER_VISION_MODELS if (has_image and pid == "openrouter") else None) for pid in fallback_order]
 
     last_err = None
     for idx, (pid, m_override) in enumerate(pro_plan):
@@ -3047,7 +3038,7 @@ def _call_gemini_native(messages_payload, use_tools=True, emit=None, cancel_even
     total_keys = len(API_KEYS)
     tried_this_call = set()
 
-    for ignore_cooldown in (False, True):
+    for ignore_cooldown in (False,):
         now = time.time()
         for k_step in range(total_keys):
             if cancel_event is not None and cancel_event.is_set():
