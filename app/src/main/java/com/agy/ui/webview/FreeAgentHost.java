@@ -583,9 +583,11 @@ public final class FreeAgentHost {
                     showPrimaryMode();
                     if (primaryHost != null && primaryHost.getWebView() != null) {
                         String js = "(function(){"
-                                + "var t='/terminal-standalone';"
-                                + "if(window.location.hash && window.location.hash.indexOf('#/')===0){window.location.hash='#'+t;}"
-                                + "else{window.history.pushState(null,'',t);window.dispatchEvent(new PopStateEvent('popstate'));}"
+                                + "var xt=document.querySelector('.xterm-helper-textarea');"
+                                + "if(xt && xt.offsetParent!==null){xt.focus();return;}"
+                                + "var ev=new KeyboardEvent('keydown',{key:'`',code:'Backquote',keyCode:192,which:192,ctrlKey:true,bubbles:true,cancelable:true});"
+                                + "document.dispatchEvent(ev);window.dispatchEvent(ev);"
+                                + "setTimeout(function(){var t=document.querySelector('.xterm-helper-textarea');if(t)t.focus();},250);"
                                 + "})();";
                         primaryHost.getWebView().evaluateJavascript(js, null);
                     }
