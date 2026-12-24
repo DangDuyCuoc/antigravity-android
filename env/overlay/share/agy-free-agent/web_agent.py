@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/data/user/0/com.agy/files/usr/bin/python3
 # -*- coding: utf-8 -*-
 """
 Antigravity AI Agent (Mobile & Web Edition - Live Timeline & Streaming)
@@ -752,10 +752,10 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <div id="ws-tab-term">
         <div id="term-screen" onclick="document.getElementById('term-cmd-input').focus()">
           <div id="term-output"></div>
-          <div class="term-prompt-line">
+          <form class="term-prompt-line" onsubmit="event.preventDefault(); runTermCmd(); return false;">
             <span class="term-ps1">agy:<span id="term-ps1-dir" class="term-ps1-dir">~</span> $</span>
-            <input id="term-cmd-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" onkeydown="handleTermKey(event)">
-          </div>
+            <input id="term-cmd-input" type="text" enterkeyhint="send" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" onkeydown="handleTermKey(event)">
+          </form>
         </div>
         <div class="term-keys-bar">
           <button type="button" class="term-key-btn" onclick="termHistNav(-1)">↑</button>
@@ -764,7 +764,6 @@ HTML_PAGE = r"""<!DOCTYPE html>
           <button type="button" class="term-key-btn" onclick="runTermQuick('cd /sdcard')">/sdcard</button>
           <button type="button" class="term-key-btn" onclick="copyTermOutput(this)">📋 Copy</button>
           <button type="button" class="term-key-btn" onclick="runTermQuick('clear')">clear</button>
-          <button type="button" class="term-key-btn" style="margin-left:auto;background:#27272a;color:#38bdf8;" onclick="runTermCmd()">↵ Enter</button>
         </div>
       </div>
     </div>
@@ -1436,6 +1435,12 @@ HTML_PAGE = r"""<!DOCTYPE html>
       }
       const promptSnap = formatShortPath(_termCwdRaw);
       out.innerHTML += `<div class="term-cmd-echo"><span class="term-ps1">agy:<span class="term-ps1-dir">${escapeHtml(promptSnap)}</span> $</span> ${escapeHtml(cmd)}</div>`;
+      if (/^ssh\s+[^\s"']+$/.test(cmd)) {
+        out.innerHTML += `<div style="color:#fbbf24;">💡 Terminal bên Free AI chạy từng lệnh đơn (không giữ phiên tương tác). Hãy gõ kèm lệnh, vd: <code>${escapeHtml(cmd)} "uptime"</code> — hoặc bấm nút <b>✦ AGY</b> sang <b>Terminal gốc</b> để vào phiên SSH trực tiếp!</div>`;
+        if (scr) scr.scrollTop = scr.scrollHeight;
+        inp.focus();
+        return;
+      }
       if (scr) scr.scrollTop = scr.scrollHeight;
       inp.disabled = true;
       try {
