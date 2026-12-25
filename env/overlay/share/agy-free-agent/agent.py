@@ -1,7 +1,7 @@
-#!/usr/bin/env python3
+#!/data/user/0/com.agy/files/usr/bin/python3
 # -*- coding: utf-8 -*-
 """
-Antigravity AI Agent (Termux CLI Edition - Live Timeline & Streaming)
+Antigravity AI Agent (CLI Edition - Live Timeline & Streaming)
 Features:
 - Shared engine (agent_core.py) with streaming shell execution (NO 30s timeout kill!)
 - Real-time Antigravity-style vertical Timeline in Terminal
@@ -175,7 +175,7 @@ def print_banner(info):
     print(f"{YELLOW}  - Ctrl+C     : Dừng lệnh đang chạy (giữ chat){RESET}")
     print(f"{YELLOW}  - help / exit: Hướng dẫn / Thoát CLI{RESET}")
     print(f"{BOLD}{BLUE}{subbar}{RESET}")
-    print(f"{BOLD}{BLUE}🛠️  CÁC LỆNH TỪ TERMUX SHELL (dấu $):{RESET}")
+    print(f"{BOLD}{BLUE}🛠️  CÁC LỆNH TỪ SHELL (dấu $):{RESET}")
     print(f"{BLUE}  - ai         : Chat CLI trực tiếp{RESET}")
     print(f"{BLUE}  - ai web     : Mở chat Web trên Chrome{RESET}")
     print(f"{BLUE}  - ai restart : Khởi động lại Web server{RESET}")

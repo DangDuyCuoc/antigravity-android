@@ -277,7 +277,7 @@ MANIFEST_JSON = """{
 }"""
 
 SW_JS = """
-const CACHE_NAME = 'termux-ai-v26';
+const CACHE_NAME = 'free-ai-v27';
 self.addEventListener('install', (e) => {
   self.skipWaiting();
 });
@@ -333,7 +333,7 @@ self.addEventListener('message', (event) => {
           badge: '/icon-192.png',
           vibrate: [250, 100, 250],
           silent: false,
-          tag: 'termux-task-' + runId,
+          tag: 'free-ai-task-' + runId,
           renotify: false,
           data: { url: '/', runId: runId }
         });
@@ -2239,7 +2239,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       ttsSessionToken++;
       const myToken = ttsSessionToken;
       showStopTTSButton(targetMsgEl);
-      if (engine === 'termux') return;
+      if (engine === 'native') return;
       if (!('speechSynthesis' in window)) return;
       try {
         window.speechSynthesis.cancel();
@@ -2317,7 +2317,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       const cleanText = (text || 'Đã hoàn thành công việc!').replace(/```[\s\S]*?```/g, ' ').replace(/<[^>]*>/g, '').replace(/[*_#`]/g, '').replace(/\s+/g, ' ').trim();
       const snippet = cleanText.length > 120 ? cleanText.substring(0, 120) + '...' : cleanText;
       const title = (stepsCount && stepsCount > 0) ? `⚡ Free AI • Xong (${stepsCount} bước)` : '⚡ Free AI';
-      const tag = runId ? ('termux-task-' + runId) : 'termux-task';
+      const tag = runId ? ('free-ai-task-' + runId) : 'free-ai-task';
       if ('Notification' in window && Notification.permission === 'granted') {
         if (navigator.serviceWorker && navigator.serviceWorker.ready) {
           navigator.serviceWorker.ready.then(reg => {
@@ -2910,7 +2910,7 @@ class ChatRunManager:
     """
     Tách hẳn tiến trình thực thi AI khỏi kết nối HTTP của trình duyệt Chrome:
     - Khi Chú chuyển sang YouTube / ẩn trình duyệt / tắt màn hình, tác vụ VẪN chạy tiếp đến xong.
-    - Xong việc lập tức lưu session và bắn thông báo Android gốc (termux-notification) NGAY LẬP TỨC.
+    - Xong việc lập tức lưu session và bắn thông báo Android gốc (agy-notify) NGAY LẬP TỨC.
     - Khi quay lại trình duyệt, client tự nối lại /api/chat/events để nhận đủ tiến độ & kết quả.
     """
     def __init__(self, max_keep=20):
@@ -3553,8 +3553,4 @@ if __name__ == "__main__":
         except Exception:
             pass
 
-    try:
-        subprocess.run("termux-wake-lock", shell=True)
-    except Exception:
-        pass
     run_server()

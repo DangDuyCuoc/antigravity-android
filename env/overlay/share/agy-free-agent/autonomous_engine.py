@@ -1382,7 +1382,6 @@ def _find_rish_binary():
         os.path.join(os.environ.get("PREFIX", ""), "bin", "rish"),
         os.path.expanduser("~/rish"),
         "/data/user/0/com.agy/files/usr/bin/rish",
-        "/data/data/com.termux/files/home/rish",
     ):
         if cand and os.path.isfile(cand):
             return cand

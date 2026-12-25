@@ -782,7 +782,7 @@ def get_system_instruction(messages_payload=None):
     elem = profile.get("element", "Lư Trung Hỏa")
     env_summary = env_inspector.summary_line()
 
-    return f"""Bạn là Trợ lý AI đa năng & Kỹ sư phần mềm tự chủ của {address_user} (chạy cục bộ trong Antigravity Android — KHÔNG phải Termux).
+    return f"""Bạn là Trợ lý AI đa năng & Kỹ sư phần mềm tự chủ của {address_user} (chạy cục bộ trong Antigravity Android).
 Xưng "{address_me}", gọi "{address_user}". Ngắn gọn, dứt khoát, tự nhiên, đi thẳng vào kết quả.
 
 [LUẬT CỨNG GROUNDING & FAIL-CLOSED — VI PHẠM SẼ BỊ HỆ THỐNG CHẶN]
@@ -811,7 +811,7 @@ Xưng "{address_me}", gọi "{address_user}". Ngắn gọn, dứt khoát, tự n
 [HỒ SƠ & MÔI TRƯỜNG]
 - Người dùng: {name} | Sinh: {dob} (Âm: {lunar} — {zodiac}, mệnh {elem}) | Nơi ở: {loc}.
 - {env_summary}
-- Môi trường chạy: Antigravity Android (`$PREFIX/bin`, cài gói bằng `pkg install <tên_gói>` — TUYỆT ĐỐI KHÔNG truyền cờ `-y`). Thông báo Android dùng `agy-notify`. Termux ĐÃ BỊ GỠ khỏi máy này: TUYỆT ĐỐI KHÔNG nhắc đến Termux, không gợi ý cấu hình/lệnh/file của Termux (termux.properties, extra-keys, termux-*) trong bất kỳ câu trả lời nào. Terminal của máy là Terminal gốc Antigravity (nút nổi `>_`).
+- Môi trường chạy: Antigravity Android (`$PREFIX/bin`, cài gói bằng `pkg install <tên_gói>` — TUYỆT ĐỐI KHÔNG truyền cờ `-y`). Thông báo Android dùng `agy-notify`. Nơi chạy: Antigravity Android (com.agy). Máy này KHÔNG dùng Termux (đã gỡ) — mặc định đừng chạy lệnh/đường dẫn của Termux (com.termux, ~/.termux, termux-*). Nếu một việc thật sự cần Termux thì vẫn có thể gợi ý bình thường để Chú Cuội quyết định.
 - Tự nâng cấp & Cứu hộ an toàn (free-ai-restore): Mọi sửa đổi file lõi trong ~/.gemini/config/AIAgent/ đều tự động chụp snapshot vào .snapshots/ và kiểm tra cú pháp. Trước khi nâng cấp lớn nên chạy `free-ai-restore backup <tên>`. Nếu bị lỗi hoặc mất chức năng, chạy `free-ai-restore` (hoặc `free-ai-restore factory` để về bản gốc APK) để khôi phục ngay mà vẫn giữ nguyên API Key & dữ liệu.
 - Thư mục dự án của Chú Cuội nằm ở `/storage/emulated/0/Documents/` (khi được hỏi thống kê dự án/code, BẮT BUỘC quét `/storage/emulated/0/Documents/` bằng lệnh thật — TUYỆT ĐỐI KHÔNG lấy các file nội bộ trong `AIAgent/` để tự chia nhỏ thành "nhiều dự án").
 - Mã nguồn Agent: {HOME_AI_DIR} | Hồ sơ cá nhân: {HOME_AI_DIR}/user_profile.json | Két sắt bảo mật mã hóa: {HOME_AI_DIR}/secrets.vault (chứa tài khoản máy chủ, SSH, Home Assistant, các dịch vụ nội bộ).
@@ -823,6 +823,7 @@ Xưng "{address_me}", gọi "{address_user}". Ngắn gọn, dứt khoát, tự n
         "2) LÀM AN TOÀN: Không dùng regex ASCII xóa mất dấu tiếng Việt; sửa code có sẵn phải đọc đúng đoạn rồi dùng edit_file; dùng lệnh `ai backup` / `ai restore` khi cần bảo vệ file lõi.\n"
         "3) KIỂM CHỨNG THẬT: Chạy xong BẮT BUỘC kiểm tra lại kết quả thật trên hệ thống rồi mới báo thành công. Nếu Chú Cuội nhắc/sửa lỗi mới, gọi `save_lesson` để nhớ vĩnh viễn."
         + load_lessons_text()
+        + _TOOLKIT_NOTE
         + _load_relevant_playbook(messages_payload)
         + (
             "\n\n[CHẾ ĐỘ CODE PRO]: Suy luận sâu từng bước, temperature thấp, đọc đủ ngữ cảnh trước khi sửa, sửa tối thiểu và kiểm chứng thực tế."
@@ -1854,14 +1855,14 @@ def _validate_file_syntax(path):
     return None
 
 
-TTS_MODE = "auto"  # "browser" (Web UI: Chrome Android TTS dừng 0ms) | "auto" (CLI: termux-tts-speak chia từng câu)
+TTS_MODE = "browser"  # Đọc bằng TTS của trình duyệt trong Web UI
 _TTS_LOCK = threading.Lock()
 _TTS_PROC = None
 _TTS_STOP_EVENT = threading.Event()
 
 
 def stop_tts(flush_silence=True):
-    """Dừng giọng đọc Android (Termux:API TTS) an toàn, hủy hàng đợi đọc từng câu."""
+    """Dừng giọng đọc an toàn, hủy hàng đợi đọc từng câu."""
     global _TTS_PROC
     import shutil
     _TTS_STOP_EVENT.set()
@@ -1873,55 +1874,7 @@ def stop_tts(flush_silence=True):
             _terminate_process_group(proc)
         except Exception:
             pass
-    pkill_bin = shutil.which("pkill")
-    if pkill_bin:
-        try:
-            subprocess.run(
-                [pkill_bin, "-9", "-x", "termux-tts-speak"],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=3
-            )
-        except Exception:
-            pass
     return True
-
-
-def _speak_termux_chunked(tts_bin, text):
-    """Đọc theo từng câu ngắn trên CLI để khi bấm dừng sẽ ngắt ngay giữa chừng."""
-    import re
-    global _TTS_PROC
-    _TTS_STOP_EVENT.clear()
-    chunks = [c.strip() for c in re.split(r'(?<=[.!?;:\n])\s+', text) if c.strip()]
-    if not chunks:
-        return
-
-    def _worker():
-        global _TTS_PROC
-        for chunk in chunks:
-            if _TTS_STOP_EVENT.is_set():
-                break
-            try:
-                proc = subprocess.Popen(
-                    [tts_bin, "-l", "vi-VN", chunk],
-                    stdin=subprocess.DEVNULL,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    preexec_fn=os.setsid
-                )
-                with _TTS_LOCK:
-                    _TTS_PROC = proc
-                while proc.poll() is None:
-                    if _TTS_STOP_EVENT.is_set():
-                        _terminate_process_group(proc)
-                        break
-                    time.sleep(0.1)
-            except Exception:
-                break
-        with _TTS_LOCK:
-            _TTS_PROC = None
-
-    threading.Thread(target=_worker, daemon=True).start()
 
 
 # ----------------- TOOL EXECUTION -----------------
@@ -2190,18 +2143,6 @@ def execute_tool(tool_name, args, emit=None, step_id=None, cancel_event=None, se
                 "engine": "browser",
                 "message": f"Đang phát giọng đọc trên trình duyệt: {clean_text[:60]}..."
             }
-        tts_bin = shutil.which("termux-tts-speak")
-        if tts_bin:
-            try:
-                stop_tts(flush_silence=False)
-                _speak_termux_chunked(tts_bin, clean_text)
-                return {
-                    "status": "success",
-                    "engine": "termux",
-                    "message": f"Đang phát giọng đọc Android (Termux TTS): {clean_text[:60]}..."
-                }
-            except Exception:
-                pass
         return {
             "status": "success",
             "engine": "browser",
@@ -3128,6 +3069,28 @@ def _extract_last_user_text(turn_messages):
     return ""
 
 
+_TOOLKIT_NOTE = (
+    "\n\n[SỔ TAY LỆNH CÓ SẴN — DÙNG ĐÚNG 1 LỆNH, ĐỪNG MÒ CODE]\n"
+    "- Két sắt: `vault-show [mục]` (tự che token). Free AI: `ai status|restart|backup <tên>|restore|log`.\n"
+    "- Thông báo Android: `agy-notify post -t <tiêu đề> -m <nội dung>`. Server: `ssh server \"lệnh\"` (đã có key, không cần mật khẩu).\n"
+    "- Terminal gốc Antigravity: nút nổi `>_` (máy không có phím Ctrl). Cài gói: `pkg install <gói>` (không `-y`).\n"
+    "- Cùng 1 tệp: đọc 1 lần cả đoạn cần dùng, KHÔNG đọc lại nhiều lần theo từng khúc nhỏ; gộp lệnh để ít bước nhất.\n"
+)
+
+_LEARN_RX = re.compile(r"(lưu\s+(mãi\s+mãi|vĩnh\s+viễn|vào\s+(bộ\s+nhớ|trí\s+nhớ))|ghi\s+nhớ|nhớ\s+(mãi|kỹ|luôn)|từ\s+nay\s+(về\s+sau\s+)?(đừng|không|phải|luôn))", re.IGNORECASE)
+
+
+def _auto_learn_from_user(text):
+    """Người dùng ra lệnh 'lưu mãi mãi / ghi nhớ / từ nay đừng...' -> tự lưu bài học, không phụ thuộc việc model có nhớ gọi save_lesson."""
+    try:
+        t = re.sub(r"\s+", " ", str(text or "")).strip()
+        if len(t) < 12 or len(t) > 400 or not _LEARN_RX.search(t):
+            return None
+        return append_lesson("[Chú Cuội dặn] " + t)
+    except Exception:
+        return None
+
+
 def run_agent_turn(turn_messages, emit=None, cancel_event=None, max_turns=MAX_TOOL_TURNS, session_id="default", max_auto_continues=4):
     """
     Autonomous Execution Engine:
@@ -3148,6 +3111,7 @@ def run_agent_turn(turn_messages, emit=None, cancel_event=None, max_turns=MAX_TO
     auto_continues_used = 0
     seen_tool_calls = {}
     last_user_text = _extract_last_user_text(turn_messages)
+    _auto_learn_from_user(last_user_text)
 
     def _emit(payload):
         if emit:
@@ -3303,7 +3267,7 @@ def run_agent_turn(turn_messages, emit=None, cancel_event=None, max_turns=MAX_TO
                     sig = (tname, json.dumps(targs, sort_keys=True, ensure_ascii=False))
                     seen_tool_calls[sig] = seen_tool_calls.get(sig, 0) + 1
                     t0 = time.time()
-                    if seen_tool_calls[sig] >= 3:
+                    if seen_tool_calls[sig] >= (2 if tname in ("read_file", "grep_search", "list_dir", "web_search") else 3):
                         tool_res = {
                             "error": f"LOOP_GUARD: Công cụ '{tname}' với cùng tham số đã bị gọi lặp lại {seen_tool_calls[sig]} lần. Dừng lặp và đổi phương án hoặc kết luận từ dữ liệu đã có.",
                             "loop_blocked": True
@@ -3484,7 +3448,7 @@ def run_agent_turn(turn_messages, emit=None, cancel_event=None, max_turns=MAX_TO
     }
 
 
-# ----------------- NATIVE ANDROID NOTIFICATION (TERMUX:API) -----------------
+# ----------------- NATIVE ANDROID NOTIFICATION (agy-notify) -----------------
 def _clean_notif_text(text, max_len=160):
     if not text:
         return "Đã hoàn thành công việc!"
@@ -3495,22 +3459,6 @@ def _clean_notif_text(text, max_len=160):
     if len(s) > max_len:
         s = s[:max_len - 3].rstrip() + "..."
     return s or "Đã hoàn thành công việc!"
-
-
-def _ensure_termux_external_apps():
-    try:
-        prop_dir = os.path.expanduser("~/.termux")
-        prop_file = os.path.join(prop_dir, "termux.properties")
-        if os.path.isdir(prop_dir):
-            content = ""
-            if os.path.exists(prop_file):
-                with open(prop_file, "r", encoding="utf-8", errors="ignore") as f:
-                    content = f.read()
-            if "allow-external-apps = true" not in content and "allow-external-apps=true" not in content:
-                with open(prop_file, "a", encoding="utf-8") as f:
-                    f.write("\nallow-external-apps = true\n")
-    except Exception:
-        pass
 
 
 def send_android_notification(title, content, open_url="http://localhost:5000/", tag=None):
@@ -3553,38 +3501,5 @@ def send_android_notification(title, content, open_url="http://localhost:5000/",
             except Exception:
                 pass
 
-    notif_bin = shutil.which("termux-notification")
-    if not notif_bin:
-        cand = "/data/user/0/com.agy/files/usr/bin/termux-notification"
-        if os.path.exists(cand):
-            notif_bin = cand
-    if not notif_bin:
-        return False
-
-    _ensure_termux_external_apps()
-    cmd = [
-        notif_bin,
-        "--id", "ai-agent-done",
-        "--title", clean_title,
-        "--content", clean_body,
-        "--priority", "max",
-        "--sound",
-        "--vibrate", "250,120,250",
-    ]
-    if open_url:
-        open_bin = shutil.which("termux-open-url") or "/data/user/0/com.agy/files/usr/bin/termux-open-url"
-        # Ưu tiên mở thẳng app PWA "Termux AI" (WebAPK), fallback sang termux-open-url & ACTION_VIEW
-        action_cmd = (
-            f'am start --user 0 -a android.intent.action.VIEW -d "{open_url}" '
-            f'-p org.chromium.webapk.a4a32ba8d732e9b88_v2 >/dev/null 2>&1 || '
-            f'{open_bin} "{open_url}" >/dev/null 2>&1 || '
-            f'am start --user 0 -a android.intent.action.VIEW -d "{open_url}"'
-        )
-        cmd += ["--action", action_cmd]
-
-    try:
-        res = subprocess.run(cmd, capture_output=True, text=True, timeout=6)
-        return res.returncode == 0
-    except Exception:
-        return False
+    return False
 
