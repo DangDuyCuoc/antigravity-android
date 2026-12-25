@@ -3,6 +3,7 @@
 """Bộ lệnh quản trị & cứu hộ nhanh 'ai' cho Free AI Agent."""
 
 import os
+import json
 import re
 import sys
 import time
@@ -268,6 +269,77 @@ def cmd_log():
     print("ℹ️ Chưa có file log nào trong ~/.gemini/config/AIAgent/.")
 
 
+def _pm_req(method, path, payload=None):
+    import json
+    import urllib.request
+    import urllib.error
+    url = f"http://127.0.0.1:{PORT}{path}"
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    req = urllib.request.Request(url, data=data, method=method, headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=8) as r:
+            return json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        try:
+            return json.loads(e.read().decode("utf-8"))
+        except Exception:
+            return {"ok": False, "error": f"HTTP {e.code}"}
+    except Exception as ex:
+        return {"ok": False, "error": str(ex)}
+
+
+def cmd_pro_tasks():
+    d = _pm_req("GET", "/api/tasks")
+    tasks = d.get("tasks") or []
+    if not tasks:
+        print("ℹ️ Chưa có Pro Max task nào.")
+        return
+    print(f"=== PRO MAX TASKS ({len(tasks)}) ===")
+    for t in tasks[:25]:
+        print(f"  {t['id']} | {t['status']:<16} | {t.get('progress',0):>3}% | {t['title'][:48]}")
+
+
+def cmd_pro_task(sub_args):
+    if not sub_args:
+        print("Cách dùng: ai task <id> | ai task <pause|resume|cancel|retry> <id>")
+        return 1
+    if sub_args[0] in ("pause", "resume", "cancel", "retry") and len(sub_args) >= 2:
+        act, tid = sub_args[0], sub_args[1]
+        d = _pm_req("POST", f"/api/tasks/{tid}/{act}", {})
+        print(json.dumps(d, ensure_ascii=False, indent=2))
+        return 0 if d.get("ok") else 1
+    tid = sub_args[0]
+    d = _pm_req("GET", f"/api/tasks/{tid}")
+    print(json.dumps(d, ensure_ascii=False, indent=2))
+    return 0 if d.get("ok") else 1
+
+
+def cmd_pro(sub_args):
+    sub = sub_args[0].lower() if sub_args else "status"
+    if sub == "status":
+        d = _pm_req("GET", "/api/pro-max/status")
+        s = d.get("status") or {}
+        if not s:
+            print("❌ Không đọc được trạng thái Pro Max:", d.get("error", ""))
+            return 1
+        print(f"=== {s.get('name')} v{s.get('version')} ===")
+        print(f"Running   : {s.get('running')} | Autonomy: {s.get('autonomy_mode')}")
+        print(f"Provider  : {s.get('active_provider')} / {s.get('active_model')} | CTX: {s.get('context_usage_percent')}%")
+        print(f"RAM free  : {s.get('ram_available_mb')} MB | Active: {s.get('active_tasks')} | Queued: {s.get('queued_tasks')} | Failed: {s.get('failed_tasks')} | Approvals: {s.get('waiting_approvals')}")
+        return 0
+    if sub == "health":
+        d = _pm_req("GET", "/api/pro-max/health")
+        print(json.dumps(d, ensure_ascii=False, indent=2))
+        return 0 if d.get("ok") else 1
+    if sub == "workers":
+        d = _pm_req("GET", "/api/pro-max/status")
+        w = (d.get("status") or {}).get("workers") or {}
+        print(json.dumps(w, ensure_ascii=False, indent=2))
+        return 0 if w else 1
+    print("Cách dùng: ai pro <status|health|workers>")
+    return 1
+
+
 def main():
     args = sys.argv[1:]
     if not args or args[0].lower() in ("help", "-h", "--help"):
@@ -294,6 +366,13 @@ def main():
     if cmd == "log":
         cmd_log()
         return 0
+    if cmd == "tasks":
+        cmd_pro_tasks()
+        return 0
+    if cmd == "task":
+        return cmd_pro_task(args[1:])
+    if cmd == "pro":
+        return cmd_pro(args[1:])
     print(f"❌ Lệnh không hợp lệ: 'ai {cmd}'. Gõ 'ai help' để xem danh sách.")
     return 1
 

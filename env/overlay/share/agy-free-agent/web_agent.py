@@ -39,6 +39,12 @@ PORT = int(os.environ.get("AGY_FREE_PORT", "5050" if ".gemini/config/AIAgent" in
 HOME_AI_DIR = core.HOME_AI_DIR
 AI_DIR = core.AI_DIR
 
+try:
+    from pro_max import ProMaxRuntime
+    pro_max_rt = ProMaxRuntime(AI_DIR, core_module=core, auto_start=False)
+except Exception:
+    pro_max_rt = None
+
 
 # ----------------- SESSION MANAGER -----------------
 class SessionManager:
@@ -752,11 +758,11 @@ HTML_PAGE = r"""<!DOCTYPE html>
     <div id="input-form">
       <input type="file" id="image-input" accept="image/*" multiple style="display:none;" onchange="handleFile(event)">
       <input type="file" id="file-input" accept="*/*" multiple style="display:none;" onchange="handleFile(event)">
-      <textarea id="user-input" rows="1" placeholder="Ask anything, @ to mention, / for actions"></textarea>
+      <textarea id="user-input" rows="1" placeholder="Nhắn gì đó cho Free AI..."></textarea>
       <div class="composer-toolbar">
         <div class="composer-left">
           <button type="button" class="attach-btn" onclick="togglePlusMenu()" aria-label="Thêm tệp hoặc hành động" title="Thêm tệp / hành động">+</button>
-          <div class="quota-badge" onclick="openQuotaModal()" title="Chọn Model & API Key">
+          <div class="quota-badge" onclick="openQuotaModal()" title="Chọn Model &amp; API Key">
             <svg class="ring-svg" viewBox="0 0 32 32">
               <circle class="ring-bg" cx="16" cy="16" r="13"></circle>
               <circle id="quota-ring" class="ring-val" cx="16" cy="16" r="13" stroke="#22c55e"></circle>
@@ -764,30 +770,12 @@ HTML_PAGE = r"""<!DOCTYPE html>
             <span id="model-badge" class="model-name">...</span>
             <span class="model-caret">^</span>
           </div>
-          <button type="button" id="ctx-pill" onclick="openContextModal()" title="Context Engine &amp; Memory V2" style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#94a3b8;font-size:11px;font-weight:600;padding:4px 8px;border-radius:12px;cursor:pointer;white-space:nowrap;">CTX 0%</button>
         </div>
         <div class="composer-right">
           <button type="button" id="send-btn" onclick="handleSend()" aria-label="Gửi">
             <svg id="send-icon" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </button>
         </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Context Engine V2 Modal -->
-  <div id="ctx-modal" class="modal-overlay" onclick="closeContextModal(event)">
-    <div class="modal-card" style="max-height:84vh;overflow-y:auto;padding:14px;">
-      <div class="modal-header" style="margin-bottom:10px;padding-bottom:8px;">
-        <div class="modal-title">🧠 Context Engine &amp; Memory V2</div>
-        <button class="modal-close" onclick="closeContextModal(null, true)">✕</button>
-      </div>
-      <div id="ctx-status-box" style="font-size:12.5px;line-height:1.55;color:#cbd5e1;margin-bottom:10px;">Đang tải...</div>
-      <div style="font-size:11.5px;color:#94a3b8;margin-bottom:6px;">Bản tóm tắt ngữ cảnh hiện tại (chỉ nén working context, KHÔNG xóa lịch sử gốc):</div>
-      <pre id="ctx-summary-box" style="background:rgba(15,23,42,0.75);border:1px solid rgba(148,163,184,0.2);border-radius:8px;padding:10px;font-size:11.5px;white-space:pre-wrap;word-break:break-word;max-height:220px;overflow-y:auto;color:#e2e8f0;margin:0 0 12px 0;">Chưa có bản tóm tắt.</pre>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button type="button" onclick="triggerManualCompress()" style="flex:1;background:#0ea5e9;color:#fff;border:none;border-radius:8px;padding:8px 10px;font-size:12.5px;font-weight:600;cursor:pointer;">🗜️ Nén ngữ cảnh</button>
-        <button type="button" id="ctx-rollback-btn" onclick="triggerContextRollback()" style="background:rgba(255,255,255,0.08);color:#e2e8f0;border:1px solid rgba(148,163,184,0.25);border-radius:8px;padding:8px 10px;font-size:12px;cursor:pointer;display:none;">↩️ Hoàn tác nén</button>
       </div>
     </div>
   </div>
@@ -808,7 +796,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
         </button>
         <button id="mode-btn-pro" type="button" class="provider-btn" style="justify-content:center;padding:7px 8px;" onclick="switchMode('pro')">
           <div class="provider-btn-main" style="align-items:center;text-align:center;">
-            <span class="provider-btn-name">🧠 Code Pro</span>
+            <span class="provider-btn-name">🧠 Chuyên sâu</span>
           </div>
         </button>
       </div>
@@ -1945,90 +1933,10 @@ HTML_PAGE = r"""<!DOCTYPE html>
       document.getElementById('quota-modal').style.display = 'flex';
     }
     function closeQuotaModal(e, force=false) {
-      if (force || e.target.id === 'quota-modal') {
+      if (force || (e && e.target && e.target.id === 'quota-modal')) {
         document.getElementById('quota-modal').style.display = 'none';
       }
     }
-
-    function applyContextBadge(ctx) {
-      const pill = document.getElementById('ctx-pill');
-      if (!pill || !ctx) return;
-      const pct = Math.round(ctx.usage_percent || 0);
-      pill.textContent = `CTX ${pct}%`;
-      const st = ctx.state || 'normal';
-      let col = '#94a3b8';
-      let brd = 'rgba(255,255,255,0.12)';
-      if (st === 'warning') { col = '#f87171'; brd = 'rgba(248,113,113,0.45)'; }
-      else if (st === 'compressing' || st === 'preparing') { col = '#fbbf24'; brd = 'rgba(251,191,36,0.45)'; }
-      else if (st === 'monitoring' || st === 'compressed') { col = '#38bdf8'; brd = 'rgba(56,189,248,0.4)'; }
-      pill.style.color = col;
-      pill.style.borderColor = brd;
-    }
-
-    function refreshContextBadge() {
-      const sid = (typeof currentSessionId !== 'undefined' && currentSessionId) ? `?session_id=${encodeURIComponent(currentSessionId)}` : '';
-      fetch('/api/context/status' + sid).then(r => r.json()).then(d => {
-        if (d && d.context) applyContextBadge(d.context);
-      }).catch(()=>{});
-    }
-
-    function renderContextModalData(ctx, sumData) {
-      const box = document.getElementById('ctx-status-box');
-      const sbox = document.getElementById('ctx-summary-box');
-      const rb = document.getElementById('ctx-rollback-btn');
-      if (ctx && box) {
-        const stateLabels = { normal: 'Normal', monitoring: 'Monitoring', preparing: 'Preparing', compressing: 'Compressing', compressed: 'Compressed', warning: 'Warning' };
-        box.innerHTML =
-          `<div>• <b>Context Usage:</b> ${ctx.usage_percent}% (~${ctx.estimated_tokens} / ${ctx.usable_budget} tokens) — <b>${stateLabels[ctx.state] || ctx.state}</b></div>` +
-          `<div>• <b>Model:</b> ${ctx.model} (${ctx.provider})</div>` +
-          `<div>• <b>Lịch sử:</b> ${ctx.working_messages} working / ${ctx.total_messages} gốc • <b>Đã nén:</b> ${ctx.compressions_count} lần (${ctx.compressed_turns_total} tin)</div>` +
-          `<div>• <b>Episodic Memory:</b> ${ctx.episodic_count} sự kiện • <b>Working Memory:</b> ${ctx.working_memory_status}</div>` +
-          (ctx.last_compressed_at ? `<div>• <b>Nén gần nhất:</b> ${ctx.last_compressed_at.replace('T', ' ').slice(0, 19)}</div>` : '');
-        applyContextBadge(ctx);
-      }
-      if (sbox && sumData) {
-        sbox.textContent = (sumData.rendered && sumData.rendered.trim()) ? sumData.rendered : 'Chưa có bản tóm tắt (ngữ cảnh đang ở mức nhẹ).';
-      }
-      if (rb && sumData) {
-        rb.style.display = sumData.rollback_available ? 'inline-block' : 'none';
-      }
-    }
-
-    function openContextModal() {
-      document.getElementById('ctx-modal').style.display = 'flex';
-      const sid = (typeof currentSessionId !== 'undefined' && currentSessionId) ? `?session_id=${encodeURIComponent(currentSessionId)}` : '';
-      Promise.all([
-        fetch('/api/context/status' + sid).then(r => r.json()).catch(()=>({})),
-        fetch('/api/context/summary' + sid).then(r => r.json()).catch(()=>({}))
-      ]).then(([st, sm]) => renderContextModalData(st.context, sm));
-    }
-
-    function closeContextModal(e, force=false) {
-      if (force || (e && e.target && e.target.id === 'ctx-modal')) {
-        document.getElementById('ctx-modal').style.display = 'none';
-      }
-    }
-
-    function triggerManualCompress() {
-      const sid = (typeof currentSessionId !== 'undefined' && currentSessionId) ? currentSessionId : null;
-      fetch('/api/context/compress', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({session_id: sid})
-      }).then(r => r.json()).then(d => {
-        openContextModal();
-      }).catch(()=>{});
-    }
-
-    function triggerContextRollback() {
-      const sid = (typeof currentSessionId !== 'undefined' && currentSessionId) ? currentSessionId : null;
-      fetch('/api/context/rollback', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({session_id: sid})
-      }).then(r => r.json()).then(() => openContextModal()).catch(()=>{});
-    }
-    setTimeout(refreshContextBadge, 800);
 
     // Auto-expand textarea
     function adjustInputHeight() {
@@ -3079,12 +2987,23 @@ class ChatRunManager:
 
         def _worker():
             try:
-                result = core.run_agent_turn(
-                    turn_messages,
-                    emit=_push,
-                    cancel_event=cancel_event,
-                    session_id=session["id"]
-                )
+                result = None
+                if pro_max_rt is not None and not img_list and user_text:
+                    try:
+                        result = pro_max_rt.chat_orchestrator.try_handle(
+                            user_text,
+                            emit=_push,
+                            cancel_event=cancel_event,
+                        )
+                    except Exception:
+                        result = None
+                if result is None:
+                    result = core.run_agent_turn(
+                        turn_messages,
+                        emit=_push,
+                        cancel_event=cancel_event,
+                        session_id=session["id"]
+                    )
                 _commit_chat_turn(session, user_text, img_list, att_name, result)
 
                 run_obj["final_summary"] = {
@@ -3330,8 +3249,54 @@ class AgentHandler(BaseHTTPRequestHandler):
             self._send_json(core.quota_tracker.get_info())
         elif self.path == "/api/provider/models":
             self._send_json(core.fetch_provider_models())
-        elif self.path == "/api/tasks":
-            self._send_json({"tasks": core.bg_tasks.list_tasks()})
+        elif self.path == "/api/tasks" or self.path.startswith("/api/tasks?"):
+            from urllib.parse import urlparse, parse_qs
+            qs = parse_qs(urlparse(self.path).query)
+            st_f = (qs.get("status") or [None])[0]
+            pm_tasks = pro_max_rt.store.list_tasks(status=st_f, limit=80) if pro_max_rt else []
+            self._send_json({"ok": True, "tasks": pm_tasks, "bg_tasks": core.bg_tasks.list_tasks()})
+        elif self.path.startswith("/api/tasks/") and pro_max_rt is not None:
+            tid = self.path.split("/api/tasks/", 1)[1].split("?", 1)[0].strip("/")
+            t = pro_max_rt.store.get_task(tid)
+            if not t:
+                self._send_json({"ok": False, "error": "Task not found"}, code=404)
+            else:
+                cps = pro_max_rt.store.get_checkpoints(tid)
+                self._send_json({"ok": True, "task": t, "checkpoints": cps})
+        elif (self.path == "/api/approvals" or self.path.startswith("/api/approvals?")) and pro_max_rt is not None:
+            from urllib.parse import urlparse, parse_qs
+            qs = parse_qs(urlparse(self.path).query)
+            st_f = (qs.get("status") or [None])[0]
+            self._send_json({"ok": True, "approvals": pro_max_rt.store.list_approvals(status=st_f, limit=50)})
+        elif self.path == "/api/pro-max/status" and pro_max_rt is not None:
+            sess = session_manager.get_session()
+            self._send_json({"ok": True, "status": pro_max_rt.get_status(active_session=sess)})
+        elif self.path == "/api/pro-max/health" and pro_max_rt is not None:
+            self._send_json({"ok": True, "health": pro_max_rt.health.check(force=False)})
+        elif self.path == "/api/pro-max/events" and pro_max_rt is not None:
+            import queue as _q
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Connection", "keep-alive")
+            self.end_headers()
+            sub_id, q = pro_max_rt.event_bus.subscribe()
+            try:
+                init_ev = {"type": "connected", "ts": time.time(), "data": {"subscribers": pro_max_rt.event_bus.subscriber_count()}}
+                self.wfile.write(f"data: {json.dumps(init_ev, ensure_ascii=False)}\n\n".encode("utf-8"))
+                self.wfile.flush()
+                while True:
+                    try:
+                        ev = q.get(timeout=15.0)
+                        self.wfile.write(f"data: {json.dumps(ev, ensure_ascii=False)}\n\n".encode("utf-8"))
+                        self.wfile.flush()
+                    except _q.Empty:
+                        self.wfile.write(b": keepalive\n\n")
+                        self.wfile.flush()
+            except Exception:
+                pass
+            finally:
+                pro_max_rt.event_bus.unsubscribe(sub_id)
         elif self.path == "/api/task_states":
             self._send_json({"tasks": core.task_state.list_tasks()})
         elif self.path == "/api/sessions":
@@ -3679,6 +3644,74 @@ class AgentHandler(BaseHTTPRequestHandler):
                 "title": session["title"]
             })
 
+        elif self.path == "/api/tasks" and pro_max_rt is not None:
+            if self.client_address[0] not in ("127.0.0.1", "::1", "localhost"):
+                self._send_json({"ok": False, "error": "Forbidden: local requests only"}, code=403)
+                return
+            title = str(data.get("title") or "").strip()
+            if not title:
+                self._send_json({"ok": False, "error": "Thiếu tiêu đề task (title)"}, code=400)
+                return
+            try:
+                if data.get("use_brain"):
+                    res = pro_max_rt.brain.plan_and_dispatch(
+                        objective=title,
+                        steps=data.get("steps"),
+                        project_name=str(data.get("project") or ""),
+                        priority=int(data.get("priority", 5)),
+                        critical=bool(data.get("critical", False)),
+                    )
+                    self._send_json({"ok": True, "plan": res})
+                else:
+                    t = pro_max_rt.engine.submit_task(
+                        title=title,
+                        description=str(data.get("description") or ""),
+                        kind=str(data.get("kind") or "general"),
+                        payload=data.get("payload") if isinstance(data.get("payload"), dict) else {},
+                        priority=int(data.get("priority", 5)),
+                        depends_on=data.get("depends_on") if isinstance(data.get("depends_on"), list) else [],
+                        resource_key=str(data.get("resource_key") or ""),
+                        max_retries=int(data.get("max_retries", 3)),
+                    )
+                    self._send_json({"ok": True, "task": t})
+            except Exception as ex:
+                self._send_json({"ok": False, "error": str(ex)}, code=429 if "backpressure" in str(ex).lower() else 400)
+
+        elif self.path.startswith("/api/tasks/") and pro_max_rt is not None:
+            if self.client_address[0] not in ("127.0.0.1", "::1", "localhost"):
+                self._send_json({"ok": False, "error": "Forbidden: local requests only"}, code=403)
+                return
+            parts = self.path.split("/api/tasks/", 1)[1].strip("/").split("/")
+            if len(parts) == 2:
+                tid, act = parts[0], parts[1]
+                fn_map = {
+                    "pause": pro_max_rt.engine.pause_task,
+                    "resume": pro_max_rt.engine.resume_task,
+                    "cancel": pro_max_rt.engine.cancel_task,
+                    "retry": pro_max_rt.engine.retry_task,
+                }
+                fn = fn_map.get(act)
+                if not fn:
+                    self._send_json({"ok": False, "error": f"Unknown task action: {act}"}, code=404)
+                else:
+                    t, err = fn(tid)
+                    self._send_json({"ok": err is None, "task": t, "error": err}, code=200 if err is None else 400)
+            else:
+                self._send_json({"ok": False, "error": "Invalid task endpoint"}, code=404)
+
+        elif self.path.startswith("/api/approvals/") and pro_max_rt is not None:
+            if self.client_address[0] not in ("127.0.0.1", "::1", "localhost"):
+                self._send_json({"ok": False, "error": "Forbidden: local requests only"}, code=403)
+                return
+            parts = self.path.split("/api/approvals/", 1)[1].strip("/").split("/")
+            if len(parts) == 2 and parts[1] in ("approve", "reject"):
+                aid, act = parts[0], parts[1]
+                fn = pro_max_rt.engine.approve_request if act == "approve" else pro_max_rt.engine.reject_request
+                apr, err = fn(aid, decided_by="user_ui")
+                self._send_json({"ok": err is None, "approval": apr, "error": err}, code=200 if err is None else 400)
+            else:
+                self._send_json({"ok": False, "error": "Invalid approval endpoint"}, code=404)
+
         else:
             self.send_response(404)
             self.send_header("Content-Length", "0")
@@ -3691,6 +3724,11 @@ class ReusableThreadingHTTPServer(ThreadingHTTPServer):
 
 
 def run_server():
+    if pro_max_rt is not None:
+        try:
+            pro_max_rt.start()
+        except Exception as _pex:
+            print(f"⚠️ Pro Max start warning: {_pex}")
     server_address = ("0.0.0.0", PORT)
     httpd = ReusableThreadingHTTPServer(server_address, AgentHandler)
     print(f"⚡ AI Agent Web Server (Live Timeline) đang chạy tại http://0.0.0.0:{PORT}")
@@ -3699,6 +3737,11 @@ def run_server():
     except KeyboardInterrupt:
         pass
     finally:
+        if pro_max_rt is not None:
+            try:
+                pro_max_rt.stop()
+            except Exception:
+                pass
         httpd.server_close()
 
 

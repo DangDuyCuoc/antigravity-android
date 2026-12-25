@@ -574,19 +574,7 @@ public final class FreeAgentHost {
                 }
             }
             boolean shouldOverwrite = forceOverwrite || apkReinstalled;
-            File[] files = seedDir.listFiles();
-            if (files == null) {
-                return;
-            }
-            for (File src : files) {
-                if (!src.isFile()) {
-                    continue;
-                }
-                File dst = new File(targetDir, src.getName());
-                if (shouldOverwrite || !dst.exists()) {
-                    copyFile(src, dst);
-                }
-            }
+            copySeedTree(seedDir, targetDir, shouldOverwrite);
             if (!currentStamp.isEmpty() && shouldOverwrite) {
                 try {
                     java.io.FileWriter fw = new java.io.FileWriter(stampFile, false);
@@ -596,6 +584,26 @@ public final class FreeAgentHost {
             }
         } catch (Throwable t) {
             Log.w(TAG, "seedBuiltInAgentIfNeeded error: " + t.getMessage());
+        }
+    }
+
+    private static void copySeedTree(File srcDir, File dstDir, boolean overwrite) {
+        File[] files = srcDir.listFiles();
+        if (files == null) {
+            return;
+        }
+        if (!dstDir.exists()) {
+            dstDir.mkdirs();
+        }
+        for (File src : files) {
+            File dst = new File(dstDir, src.getName());
+            if (src.isDirectory()) {
+                copySeedTree(src, dst, overwrite);
+            } else if (src.isFile()) {
+                if (overwrite || !dst.exists()) {
+                    copyFile(src, dst);
+                }
+            }
         }
     }
 
