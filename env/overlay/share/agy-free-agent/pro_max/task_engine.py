@@ -28,6 +28,7 @@ class TaskEngine:
         event_bus=None,
         notifier=None,
         core_module=None,
+        workspace_auth=None,
         max_workers=HARD_MAX_WORKERS,
         max_queue_size=DEFAULT_MAX_QUEUE,
         poll_interval=0.5,
@@ -40,6 +41,7 @@ class TaskEngine:
         self.event_bus = event_bus
         self.notifier = notifier
         self.core = core_module
+        self.workspace_auth = workspace_auth
         self.max_queue_size = int(max_queue_size)
 
         self._handlers = {}
@@ -97,19 +99,34 @@ class TaskEngine:
         if queued_total >= self.max_queue_size:
             raise RuntimeError(f"Queue backpressure: hàng đợi đang đầy ({queued_total}/{self.max_queue_size}).")
 
+        payload_dict = dict(payload or {})
+        initial_status = "QUEUED"
+        auth_err = None
+        if self.workspace_auth is not None:
+            ws_check = self.workspace_auth.validate_task_workspace(payload_dict, kind=kind)
+            if not ws_check.get("authorized"):
+                initial_status = "NEEDS_AUTHORIZATION"
+                auth_err = ws_check.get("reason", "Thiếu project_root hợp lệ.")
+
         task = self.store.create_task(
             title=title,
             description=description,
             kind=kind,
-            payload=payload or {},
+            payload=payload_dict,
             parent_id=parent_id,
             priority=priority,
             depends_on=depends_on,
             resource_key=resource_key,
             max_retries=max_retries,
             max_model_calls=max_model_calls,
-            status="QUEUED",
+            status=initial_status,
         )
+        if initial_status == "NEEDS_AUTHORIZATION":
+            task, _ = self.store.transition_task(task["id"], "NEEDS_AUTHORIZATION", force=True, error=auth_err)
+            self._audit("task_needs_authorization", task_id=task["id"], details={"title": task["title"], "kind": kind, "reason": auth_err}, status="blocked")
+            self._emit("task_needs_authorization", {"task_id": task["id"], "title": task["title"], "status": "NEEDS_AUTHORIZATION", "reason": auth_err})
+            return task
+
         self._audit("task_created", task_id=task["id"], details={"title": task["title"], "kind": kind, "priority": priority})
         self._emit("task_created", {"task_id": task["id"], "title": task["title"], "status": task["status"]})
         self.workers.notify_work_available()

@@ -139,6 +139,34 @@ class ChatOrchestrator:
         last_exec_res = None
         trace = {"planner_called": False, "executor_called": False, "reviewer_called": False, "project_intel_called": False}
 
+        # Kiểm tra Workspace Authorization: nếu người dùng chưa chỉ định dự án/file cụ thể và phiên chưa có grant -> HỎI LẠI, tuyệt đối không tự chọn dự án trong Documents
+        ws_auth = getattr(self.rt, "workspace_auth", None)
+        active_grant = ws_auth.get_grant(session_id) if ws_auth is not None else None
+        if ws_auth is not None and not mentioned_files and active_grant is None:
+            disc = ws_auth.discover_projects()
+            proj_names = [p["name"] for p in (disc.get("projects") or [])]
+            ws_auth._audit(
+                "workspace_auth_denied",
+                details={"scope_id": session_id, "reason": "unspecified_project_in_chat", "discovered_count": len(proj_names)},
+                status="blocked",
+            )
+            listing = "\n".join(f"- `{n}`" for n in proj_names[:20]) if proj_names else "- (Chưa phát hiện dự án nào trong Documents)"
+            reply_msg = (
+                "🔒 **[NEEDS_AUTHORIZATION] Chưa xác định dự án làm việc**\n\n"
+                "Em tuyệt đối không tự chọn dự án trong `/storage/emulated/0/Documents` để tránh đụng nhầm code thật của Chú Cuội.\n\n"
+                f"**Các dự án đang có trong Documents (chỉ đọc metadata `DISCOVER`):**\n{listing}\n\n"
+                f"**Workspace thử nghiệm riêng:** `{ws_auth.lab_root}`\n\n"
+                "Chú Cuội vui lòng chỉ định rõ **đường dẫn dự án (`project_root`)** và **quyền cho phép** (`READ`, `WRITE`, `BUILD`, `GIT`...) trước khi em thực thi nhé."
+            )
+            return {
+                "reply": reply_msg,
+                "steps": [],
+                "needs_authorization": True,
+                "auth_status": "NEEDS_AUTHORIZATION",
+                "pro_max_handled": True,
+                "dual_brain_trace": trace,
+            }
+
         # Chuẩn bị impact từ ProjectIntelligence trước khi giao cho Executor
         impact_notes = []
         for fp in mentioned_files[:3]:

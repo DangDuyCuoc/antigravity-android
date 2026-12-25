@@ -1902,6 +1902,17 @@ def stop_tts(flush_silence=True):
 def execute_tool(tool_name, args, emit=None, step_id=None, cancel_event=None, session_id="default"):
     args = args or {}
 
+    # Cưỡng chế Workspace Authorization & Project Isolation ở tầng thực thi tool (không chỉ ở prompt)
+    if _PRO_MAX_RT is not None and hasattr(_PRO_MAX_RT, "workspace_auth"):
+        ws_auth_res = _PRO_MAX_RT.workspace_auth.enforce_tool(tool_name, args, scope_id=session_id)
+        if not ws_auth_res.get("allowed", True):
+            return {
+                "error": ws_auth_res.get("error", "🔒 [NEEDS_AUTHORIZATION] Thao tác bị từ chối bởi Workspace Authorization."),
+                "needs_authorization": True,
+                "auth_status": ws_auth_res.get("status", "NEEDS_AUTHORIZATION"),
+                "permission_blocked": True,
+            }
+
     if tool_name == "run_command":
         cmd = args.get("command", "")
         if not cmd:

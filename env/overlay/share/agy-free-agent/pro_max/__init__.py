@@ -27,6 +27,7 @@ from .project_intel import ProjectIntelligence
 from .workspace_guard import WorkspaceGuard
 from .knowledge_eval import KnowledgeAndEvalStore
 from .dual_brain import DualBrainOrchestrator
+from .workspace_auth import WorkspaceAuthorizer
 
 VERSION = "3.5.0-plus"
 
@@ -46,6 +47,10 @@ class ProMaxRuntime:
         self.notifier = NotificationBridge(external_redactor=ext_redactor, enabled=enable_notifications)
         self.store = TaskStore(os.path.join(self.pro_dir, "tasks.db"), external_redactor=ext_redactor)
         self.permission = PermissionPolicy(self.store, audit=self.audit)
+        self.workspace_auth = WorkspaceAuthorizer(
+            audit=self.audit,
+            lab_root=os.path.join(base_dir, "FreeAI_Lab"),
+        )
         self.recovery = RecoveryManager(self.store, audit=self.audit, event_bus=self.event_bus, notifier=self.notifier)
         self.router = SmartModelRouter(core_module=core_module, quota_saver=True)
         self.engine = TaskEngine(
@@ -57,6 +62,7 @@ class ProMaxRuntime:
             event_bus=self.event_bus,
             notifier=self.notifier,
             core_module=core_module,
+            workspace_auth=self.workspace_auth,
             max_workers=max_workers,
         )
         self.scheduler = TaskScheduler(self.store, self.engine, check_interval=5.0, audit=self.audit)
