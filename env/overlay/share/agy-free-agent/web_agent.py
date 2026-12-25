@@ -3023,11 +3023,11 @@ class ChatRunManager:
 
                 _push({
                     "type": "final",
-                    "reply": result["reply"],
-                    "steps": result["steps"],
-                    "elapsed": result["elapsed"],
-                    "cancelled": result["cancelled"],
-                    "quota_info": result["quota_info"],
+                    "reply": result.get("reply", ""),
+                    "steps": result.get("steps", []),
+                    "elapsed": result.get("elapsed", 0),
+                    "cancelled": bool(result.get("cancelled", False)),
+                    "quota_info": result.get("quota_info", {}),
                     "session_id": session["id"],
                     "title": session["title"]
                 })
@@ -3641,11 +3641,11 @@ class AgentHandler(BaseHTTPRequestHandler):
                     daemon=True
                 ).start()
             self._send_json({
-                "reply": result["reply"],
-                "steps": result["steps"],
-                "elapsed": result["elapsed"],
-                "cancelled": result["cancelled"],
-                "quota_info": result["quota_info"],
+                "reply": result.get("reply", ""),
+                "steps": result.get("steps", []),
+                "elapsed": result.get("elapsed", 0),
+                "cancelled": bool(result.get("cancelled", False)),
+                "quota_info": result.get("quota_info", {}),
                 "session_id": session["id"],
                 "title": session["title"]
             })

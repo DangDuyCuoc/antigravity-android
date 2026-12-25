@@ -29,7 +29,7 @@ from .knowledge_eval import KnowledgeAndEvalStore
 from .dual_brain import DualBrainOrchestrator
 from .workspace_auth import WorkspaceAuthorizer
 
-VERSION = "3.5.0-plus"
+VERSION = "3.5.0"
 
 
 class ProMaxRuntime:
@@ -50,6 +50,7 @@ class ProMaxRuntime:
         self.workspace_auth = WorkspaceAuthorizer(
             audit=self.audit,
             lab_root=os.path.join(base_dir, "FreeAI_Lab"),
+            grants_path=os.path.join(self.pro_dir, "workspace_grants.json"),
         )
         self.recovery = RecoveryManager(self.store, audit=self.audit, event_bus=self.event_bus, notifier=self.notifier)
         self.router = SmartModelRouter(core_module=core_module, quota_saver=True)

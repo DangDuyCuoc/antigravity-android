@@ -15,9 +15,11 @@ import time
 import json
 
 from .audit import redact_text
+from .workspace_auth import parse_grant_instruction
 
 _APPROVE_RX = re.compile(r"(?i)^(duyệt|đồng ý|ok duyệt|cho phép|approve)(\s+apr_[a-z0-9_]+)?$")
 _REJECT_RX = re.compile(r"(?i)^(từ chối|không duyệt|hủy duyệt|reject)(\s+apr_[a-z0-9_]+)?$")
+_REVOKE_WS_RX = re.compile(r"(?i)^(thu hồi quyền workspace|hủy quyền workspace|revoke workspace)\b")
 
 _SCHEDULE_LIST_RX = re.compile(r"(?i)(xem|liệt kê|danh sách).*(lịch định kỳ|lịch kiểm tra|schedules?)")
 _SCHEDULE_CREATE_RX = re.compile(
@@ -69,6 +71,10 @@ _CODE_TARGET_RX = re.compile(
 _FILE_PATH_EXTRACT_RX = re.compile(r"(/[A-Za-z0-9_.\-/]+\.(?:py|js|ts|java|sh|json))")
 
 
+_WS_APPROVE_RX = re.compile(r"(?i)^(đồng ý|ok|okê|duyệt|cho phép|được|ừ|uh|yes|approve|làm đi|tiếp tục đi)[!. ]*$")
+_WS_REJECT_RX = re.compile(r"(?i)^(từ chối|không|ko|hủy|huỷ|thôi|no|reject|dừng)[!. ]*$")
+
+
 class ChatOrchestrator:
     def __init__(self, runtime):
         self.rt = runtime
@@ -82,6 +88,118 @@ class ChatOrchestrator:
             return False
         return bool(_COMPLEX_CODE_VERB_RX.search(t) and _CODE_TARGET_RX.search(t))
 
+    def _try_handle_workspace_grant(self, text, session_id="default", turn_messages=None, emit=None, cancel_event=None):
+        """
+        Nhận diện chỉ thị cấp/thu hồi/phê duyệt quyền workspace tường minh từ người dùng trong chat.
+        Trả (handled_response_or_None, grant_just_created_bool).
+        - Nếu đang có pending request cho dự án Documents và người dùng nhắn "đồng ý" -> cấp quyền đúng dự án đó (tạo thư mục nếu dự án mới) và tự làm tiếp ngay.
+        - Nếu chỉ là lệnh cấp quyền -> tạo grant và trả phản hồi xác nhận ngay.
+        - Nếu vừa cấp quyền vừa giao việc -> tạo grant rồi trả (None, True) để tiếp tục xử lý việc trong cùng lượt.
+        """
+        ws_auth = getattr(self.rt, "workspace_auth", None)
+        if ws_auth is None:
+            return None, False
+
+        t0 = time.time()
+        pending = ws_auth.get_pending_request(session_id)
+        if pending is not None:
+            if _WS_APPROVE_RX.match(text):
+                ws_auth.clear_pending_request(session_id)
+                grant, err = ws_auth.grant_workspace(
+                    session_id,
+                    pending["project_root"],
+                    pending["permissions"],
+                    granted_by="user_approval",
+                    explicit_switch=True,
+                    create_if_missing=True,
+                )
+                if err:
+                    out = self._wrap_result(f"⚠️ Không thể cấp quyền cho `{pending['project_root']}`: {err}", steps=[], elapsed=time.time() - t0)
+                    return out, False
+                perms_str = ", ".join(sorted(grant.permissions))
+                if self.rt.core is not None and turn_messages:
+                    resume_msgs = list(turn_messages)
+                    resume_msgs.append({
+                        "role": "user",
+                        "parts": [{
+                            "text": (
+                                f"[HỆ THỐNG] Chú Cuội đã ĐỒNG Ý cấp quyền `{perms_str}` cho đúng dự án `{grant.project_root}`. "
+                                f"Hãy thực hiện tiếp thao tác vừa chờ (`{pending.get('tool', '')}` → `{pending.get('target', '')}`) "
+                                "ngay trong thư mục dự án này, tuyệt đối không ghi ra ngoài."
+                            )
+                        }],
+                    })
+                    res = self.rt.core.run_agent_turn(
+                        resume_msgs,
+                        emit=emit,
+                        cancel_event=cancel_event,
+                        session_id=session_id,
+                    )
+                    res["workspace_granted"] = True
+                    res["grant"] = grant.to_dict()
+                    return res, True
+                out = self._wrap_result(
+                    f"✅ Đã mở quyền `{perms_str}` cho dự án `{grant.project_root}`. Chú Cuội có thể giao việc tiếp ngay ạ!",
+                    steps=[],
+                    elapsed=time.time() - t0,
+                )
+                out.update({"workspace_granted": True, "grant": grant.to_dict()})
+                return out, True
+
+            if _WS_REJECT_RX.match(text):
+                ws_auth.clear_pending_request(session_id)
+                out = self._wrap_result(
+                    f"🛑 Đã hủy yêu cầu truy cập `{pending['project_root']}`. Em không đụng vào thư mục này ạ.",
+                    steps=[],
+                    elapsed=time.time() - t0,
+                )
+                out["workspace_rejected"] = True
+                return out, False
+
+        if _REVOKE_WS_RX.match(text):
+            ws_auth.clear_pending_request(session_id)
+            revoked = ws_auth.revoke_workspace(session_id)
+            msg = "✅ Đã thu hồi quyền workspace của phiên chat này." if revoked else "ℹ️ Phiên chat này hiện chưa có quyền workspace nào."
+            out = self._wrap_result(msg, steps=[], elapsed=time.time() - t0)
+            out["workspace_revoked"] = revoked
+            return out, False
+
+        parsed = parse_grant_instruction(text)
+        if not parsed:
+            return None, False
+
+        grant, err = ws_auth.grant_workspace(
+            session_id,
+            parsed["project_root"],
+            parsed["permissions"],
+            granted_by="user",
+            explicit_switch=False,
+        )
+        if err:
+            out = self._wrap_result(
+                f"🔒 **[NEEDS_AUTHORIZATION] Không thể cấp quyền workspace**\n\n{err}\n\n"
+                "Nếu Chú Cuội muốn đổi sang workspace khác hoặc thay đổi tập quyền, vui lòng nhắn `thu hồi quyền workspace` trước rồi cấp lại nhé.",
+                steps=[],
+                elapsed=time.time() - t0,
+            )
+            out.update({"needs_authorization": True, "auth_status": "NEEDS_AUTHORIZATION"})
+            return out, False
+
+        if parsed["only_grant"]:
+            perms_str = ", ".join(sorted(grant.permissions))
+            reply = (
+                f"✅ **Đã cấp quyền Workspace cho phiên này**\n\n"
+                f"- **project_root:** `{grant.project_root}`\n"
+                f"- **permissions:** `{perms_str}`\n"
+                f"- **Phạm vi bảo vệ:** Các quyền không có trong danh sách trên (như `DELETE`/`GIT` nếu không cấp) và mọi truy cập ra ngoài `{grant.project_root}` vẫn bị chặn tuyệt đối.\n\n"
+                "Chú Cuội có thể giao việc ngay, các lượt chat và tác vụ tiếp theo sẽ tự dùng quyền này ạ."
+            )
+            out = self._wrap_result(reply, steps=[], elapsed=time.time() - t0)
+            out.update({"workspace_granted": True, "grant": grant.to_dict()})
+            return out, True
+
+        return None, True
+
     def try_handle(self, user_text, emit=None, cancel_event=None, turn_messages=None, session_id="default"):
         """
         Thử điều phối trực tiếp qua Pro Max Brain/TaskEngine/Scheduler/DualBrain.
@@ -90,6 +208,17 @@ class ChatOrchestrator:
         text = str(user_text or "").strip()
         if not text:
             return None
+
+        # 0. Xử lý cấp/thu hồi/phê duyệt quyền Workspace tường minh từ người dùng
+        ws_res, _ = self._try_handle_workspace_grant(
+            text,
+            session_id=session_id,
+            turn_messages=turn_messages,
+            emit=emit,
+            cancel_event=cancel_event,
+        )
+        if ws_res is not None:
+            return ws_res
 
         # 1. Phê duyệt nhanh ngay trong chat (nếu đang có Approval PENDING)
         apr_res = self._try_handle_approval(text)
@@ -158,14 +287,14 @@ class ChatOrchestrator:
                 f"**Workspace thử nghiệm riêng:** `{ws_auth.lab_root}`\n\n"
                 "Chú Cuội vui lòng chỉ định rõ **đường dẫn dự án (`project_root`)** và **quyền cho phép** (`READ`, `WRITE`, `BUILD`, `GIT`...) trước khi em thực thi nhé."
             )
-            return {
-                "reply": reply_msg,
-                "steps": [],
+            out = self._wrap_result(reply_msg, steps=[], elapsed=time.time() - t0)
+            out.update({
                 "needs_authorization": True,
                 "auth_status": "NEEDS_AUTHORIZATION",
                 "pro_max_handled": True,
                 "dual_brain_trace": trace,
-            }
+            })
+            return out
 
         # Chuẩn bị impact từ ProjectIntelligence trước khi giao cho Executor
         impact_notes = []
@@ -182,6 +311,8 @@ class ChatOrchestrator:
             trace["executor_called"] = True
             msgs = list(turn_messages)
             extra = f"[Dual-Brain Planner | Role={plan_obj['subagent_role']} | Lần={attempt}]"
+            if active_grant is not None:
+                extra += f"\n[Authorized Workspace: project_root={active_grant.project_root} | permissions={sorted(active_grant.permissions)}]"
             if impact_notes:
                 extra += "\nPhạm vi ảnh hưởng (Project Intelligence): " + "; ".join(impact_notes)
             if prev_review and not prev_review.get("approved"):

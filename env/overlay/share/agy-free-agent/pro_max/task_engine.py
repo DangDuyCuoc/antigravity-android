@@ -103,6 +103,14 @@ class TaskEngine:
         initial_status = "QUEUED"
         auth_err = None
         if self.workspace_auth is not None:
+            # Nếu task gắn với scope_id/session_id đã có WorkspaceGrant hợp lệ và chưa ghi lặp project_root -> kế thừa đúng grant đó (không tự chọn hay mở rộng quyền)
+            if not payload_dict.get("project_root"):
+                sid = payload_dict.get("scope_id") or payload_dict.get("session_id")
+                if sid:
+                    gr = self.workspace_auth.get_grant(sid)
+                    if gr is not None:
+                        payload_dict["project_root"] = gr.project_root
+                        payload_dict["authorized_permissions"] = sorted(gr.permissions)
             ws_check = self.workspace_auth.validate_task_workspace(payload_dict, kind=kind)
             if not ws_check.get("authorized"):
                 initial_status = "NEEDS_AUTHORIZATION"

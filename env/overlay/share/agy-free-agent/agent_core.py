@@ -807,6 +807,7 @@ Xưng "{address_me}", gọi "{address_user}". Ngắn gọn, dứt khoát, tự n
 3. CÔ LẬP ĐOẠN CHAT: Mỗi đoạn chat là 1 chủ đề/dự án độc lập. KHÔNG tự lôi dự án, IP hay thiết bị ngoài đoạn chat hiện tại vào.
 4. THỰC THI TỰ CHỦ (PLAN → EXECUTE → OBSERVE → VERIFY → REPAIR → CONTINUE):
    - Được giao việc kỹ thuật → chạy công cụ ngay (`inspect_project`, `grep_search`, `read_file`, `edit_file`, `run_command`, `manage_plan`, `git_checkpoint`), KHÔNG dừng chỉ để báo kế hoạch hay hỏi xác nhận thao tác thông thường.
+   - **KHẢO SÁT / PHÂN TÍCH DỰ ÁN (DOCS-FIRST — TIẾT KIỆM QUOTA):** Khi Chú Cuội đưa 1 project (trong Documents hoặc link GitHub), **BẮT BUỘC đọc `README.md` và `AGENTS.md` (hoặc `CLAUDE.md`, `GEMINI.md`, `ARCHITECTURE.md`) trước tiên** — gọi `inspect_project(path)` (đã tự kèm sẵn nội dung docs này) hoặc fetch thẳng `README.md` & `AGENTS.md` nếu là repo GitHub. **TUYỆT ĐỐI KHÔNG đi đọc tràn lan toàn bộ bộ code** khi mới kiểm tra/phân tích tổng quan; chỉ đọc sâu file code cụ thể khi docs không có hoặc Chú Cuội yêu cầu soi lỗi/hàm chi tiết.
    - Sửa code có sẵn: BẮT BUỘC `grep_search` → `read_file(start_line, end_line)` → `edit_file` (KHÔNG dùng `write_file` ghi đè mất code cũ), kiểm chứng bằng lệnh thật trước khi báo xong.
    - Gặp lỗi: đọc log lỗi, tự sửa và chạy lại trước khi kết luận. Phân biệt rõ: **đã thực thi**, **đang thực thi**, **chưa thực thi**, **FAILED**.
    - Không tiết lộ token, mật khẩu hay khóa bí mật. Chỉ gọi `tts_speak` khi được yêu cầu đọc.
@@ -1906,12 +1907,15 @@ def execute_tool(tool_name, args, emit=None, step_id=None, cancel_event=None, se
     if _PRO_MAX_RT is not None and hasattr(_PRO_MAX_RT, "workspace_auth"):
         ws_auth_res = _PRO_MAX_RT.workspace_auth.enforce_tool(tool_name, args, scope_id=session_id)
         if not ws_auth_res.get("allowed", True):
-            return {
+            deny_out = {
                 "error": ws_auth_res.get("error", "🔒 [NEEDS_AUTHORIZATION] Thao tác bị từ chối bởi Workspace Authorization."),
                 "needs_authorization": True,
                 "auth_status": ws_auth_res.get("status", "NEEDS_AUTHORIZATION"),
                 "permission_blocked": True,
             }
+            if ws_auth_res.get("pending_request"):
+                deny_out["pending_request"] = ws_auth_res["pending_request"]
+            return deny_out
 
     if tool_name == "run_command":
         cmd = args.get("command", "")
@@ -2249,7 +2253,28 @@ def execute_tool(tool_name, args, emit=None, step_id=None, cancel_event=None, se
             max_depth = max(1, min(6, int(args.get("max_depth") or 3)))
         except Exception:
             max_depth = 3
-        return project_inspector.inspect(path, max_depth=max_depth)
+        res = project_inspector.inspect(path, max_depth=max_depth)
+        if isinstance(res, dict) and os.path.isdir(path):
+            docs_found = {}
+            doc_candidates = ("AGENTS.md", "CLAUDE.md", "GEMINI.md", "README.md", "README.vi.md", "ARCHITECTURE.md")
+            try:
+                root_entries = {e.lower(): e for e in os.listdir(path)}
+            except Exception:
+                root_entries = {}
+            for cand in doc_candidates:
+                real_name = root_entries.get(cand.lower())
+                if real_name:
+                    fpath = os.path.join(path, real_name)
+                    if os.path.isfile(fpath):
+                        try:
+                            with open(fpath, "r", encoding="utf-8", errors="ignore") as _df:
+                                docs_found[real_name] = _df.read(4000)
+                        except Exception:
+                            pass
+            if docs_found:
+                res["project_docs"] = docs_found
+                res["docs_first_note"] = "Đã tự đọc sẵn tài liệu gốc (AGENTS.md / README.md...). Hãy dựa vào đây để phân tích tổng quan, không cần đọc tràn lan source code."
+        return res
 
     elif tool_name == "manage_plan":
         action = str(args.get("action", "status")).strip().lower()
@@ -3416,8 +3441,29 @@ def run_agent_turn(turn_messages, emit=None, cancel_event=None, max_turns=MAX_TO
                             "response": {"result": safe_res}
                         }
                     })
+                    if isinstance(tool_res, dict) and tool_res.get("needs_authorization"):
+                        _pend = tool_res.get("pending_request") or {}
+                        if _pend.get("project_root"):
+                            _pstr = ", ".join(_pend.get("permissions") or [])
+                            final_reply = (
+                                "🔒 **Cần Chú Cuội đồng ý trước khi thao tác vào Documents**\n\n"
+                                f"- **Dự án:** `{_pend['project_root']}`\n"
+                                f"- **Quyền đề nghị:** `{_pstr}`\n"
+                                f"- **Thao tác đang chờ:** `{tname}` → `{_pend.get('target', '')}`\n\n"
+                                "Em đã dừng lại và **không tự ý ghi sang thư mục khác**. "
+                                "Chú Cuội chỉ cần nhắn **`đồng ý`** để em mở quyền đúng dự án này và làm tiếp ngay (hoặc **`từ chối`** để hủy) ạ."
+                            )
+                        else:
+                            final_reply = (
+                                f"{tool_res.get('error', '🔒 Thao tác cần Chú Cuội xác nhận quyền workspace.')}\n\n"
+                                "Em đã dừng lại, không tự ý làm sang thư mục khác. Chú Cuội chỉ định rõ dự án hoặc xác nhận giúp em nhé."
+                            )
+                        was_auth_blocked = True
+                        break
 
         if was_cancelled:
+            break
+        if locals().get("was_auth_blocked"):
             break
 
         if has_tool_call:

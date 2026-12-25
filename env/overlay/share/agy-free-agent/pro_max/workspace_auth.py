@@ -14,6 +14,7 @@ Workspace Authorization & Project Isolation for Free AI Pro Max+.
 
 import os
 import re
+import json
 import shlex
 import time
 import threading
@@ -188,16 +189,71 @@ def extract_shell_paths(command, cwd_root=None):
     return out
 
 
+_GRANT_ROOT_KV_RX = re.compile(r"(?i)project[_\s\-]*root\s*[:=]\s*['\"`]?(/[^\s'\"`,;]+)['\"`]?")
+_GRANT_PERMS_KV_RX = re.compile(r"(?i)(?:permissions?|quyền(?:\s+cho\s+phép)?)\s*[:=]\s*([^\n;]+)")
+_PERM_TOKEN_RX = re.compile(r"\b(DISCOVER|READ|BUILD|WRITE|DELETE|GIT)\b", re.IGNORECASE)
+_GRANT_INTENT_RX = re.compile(r"(?i)(project[_\s\-]*root|cấp\s+quyền|cho\s+phép|ủy\s+quyền|authorize|grant\s+workspace)")
+
+
+def parse_grant_instruction(text):
+    """
+    Phân tích chỉ thị cấp quyền workspace tường minh từ người dùng trong chat.
+    Ví dụ:
+      project_root = /data/user/0/com.agy/files/.gemini/config/AIAgent/FreeAI_Lab
+      permissions = READ, WRITE, BUILD
+    Trả dict {"project_root": str, "permissions": list[str], "only_grant": bool} hoặc None.
+    Tuyệt đối KHÔNG tự suy diễn hay tự thêm quyền ngoài danh sách người dùng ghi rõ.
+    """
+    raw = str(text or "").strip()
+    if not raw or not _GRANT_INTENT_RX.search(raw):
+        return None
+
+    m_root = _GRANT_ROOT_KV_RX.search(raw)
+    root_path = m_root.group(1).strip().rstrip(".,;)") if m_root else ""
+    if not root_path:
+        # Fallback: tìm đường dẫn tuyệt đối là thư mục nếu người dùng viết tự nhiên kèm từ khóa cấp quyền
+        for cand in _ABS_PATH_RX.findall(raw):
+            c = cand.strip().rstrip(".,;)'\"`")
+            if c and os.path.isdir(normalize_android_path(c)):
+                root_path = c
+                break
+    if not root_path:
+        return None
+
+    m_perms = _GRANT_PERMS_KV_RX.search(raw)
+    perm_source = m_perms.group(1) if m_perms else raw
+    found_perms = []
+    for p in _PERM_TOKEN_RX.findall(perm_source):
+        up = p.upper()
+        if up in ALL_PERMISSIONS and up not in found_perms:
+            found_perms.append(up)
+    if not found_perms:
+        return None
+
+    # Kiểm tra xem tin nhắn chỉ là lệnh cấp quyền hay có kèm thêm yêu cầu công việc
+    cleaned = _GRANT_ROOT_KV_RX.sub("", raw)
+    cleaned = _GRANT_PERMS_KV_RX.sub("", cleaned)
+    cleaned = re.sub(r"(?i)\b(cấp\s+quyền|cho\s+phép|ủy\s+quyền|authorize|grant|workspace|chỉ|vào|cho|các|quyền|sau|nhé|đi|ạ)\b", "", cleaned)
+    cleaned = re.sub(r"[\s,.:;\-=`'\"\[\]()/]+", "", cleaned)
+    only_grant = len(cleaned) < 12
+
+    return {
+        "project_root": root_path,
+        "permissions": found_perms,
+        "only_grant": only_grant,
+    }
+
+
 class WorkspaceGrant:
     """Giấy phép truy cập workspace gắn chặt 1 project_root và tập quyền tường minh."""
 
-    def __init__(self, scope_id, project_root, permissions, granted_by="user"):
+    def __init__(self, scope_id, project_root, permissions, granted_by="user", created_at=None):
         self.scope_id = str(scope_id)
         self.project_root = resolve_real_path(project_root)
         valid_perms = frozenset(p.upper() for p in (permissions or ()) if str(p).upper() in ALL_PERMISSIONS)
         self.permissions = valid_perms
         self.granted_by = str(granted_by or "user")
-        self.created_at = time.time()
+        self.created_at = float(created_at) if created_at is not None else time.time()
 
     def to_dict(self):
         return {
@@ -214,16 +270,56 @@ class WorkspaceAuthorizer:
     Bộ kiểm soát ủy quyền Workspace & cô lập dự án ở tầng thực thi tool.
     """
 
-    def __init__(self, audit=None, lab_root=None, documents_root=DOCUMENTS_ROOT):
+    def __init__(self, audit=None, lab_root=None, documents_root=DOCUMENTS_ROOT, grants_path=None):
         self.audit = audit
         self.documents_root = resolve_real_path(documents_root)
         self.lab_root = resolve_real_path(
             lab_root or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "FreeAI_Lab")
         )
+        self.grants_path = grants_path
         self._lock = threading.RLock()
         self._grants = {}  # scope_id -> WorkspaceGrant
+        self._pending_requests = {}  # scope_id -> pending workspace approval dict
         self._strict_scopes = set()  # scope_id bắt buộc phải có project_root mới được chạy tool
         self._ensure_lab_workspace()
+        self._load_grants()
+
+    def _load_grants(self):
+        if not self.grants_path or not os.path.isfile(self.grants_path):
+            return
+        try:
+            with open(self.grants_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if not isinstance(data, dict):
+                return
+            with self._lock:
+                for sid, item in data.items():
+                    if not isinstance(item, dict):
+                        continue
+                    pr = item.get("project_root", "")
+                    perms = item.get("permissions", [])
+                    if pr and os.path.isdir(resolve_real_path(pr)) and perms:
+                        self._grants[str(sid)] = WorkspaceGrant(
+                            sid, pr, perms, granted_by=item.get("granted_by", "user"), created_at=item.get("created_at")
+                        )
+        except Exception:
+            pass
+
+    def _save_grants(self):
+        if not self.grants_path:
+            return
+        try:
+            os.makedirs(os.path.dirname(os.path.abspath(self.grants_path)), exist_ok=True)
+            with self._lock:
+                payload = {sid: g.to_dict() for sid, g in self._grants.items()}
+            tmp = self.grants_path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(payload, f, ensure_ascii=False, indent=2)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, self.grants_path)
+        except Exception:
+            pass
 
     def _ensure_lab_workspace(self):
         try:
@@ -298,10 +394,60 @@ class WorkspaceAuthorizer:
         }
 
     # ----- 2. WORKSPACE GRANT MANAGEMENT (NO AUTO-SWITCH / NO SCOPE EXPANSION) -----
-    def grant_workspace(self, scope_id, project_root, permissions, granted_by="user", explicit_switch=False):
+    def infer_documents_project_root(self, path):
+        """
+        Từ đường dẫn nằm trong `/storage/emulated/0/Documents/<TenDuAn>/...`,
+        trích chính xác thư mục dự án cấp 1 `/storage/emulated/0/Documents/<TenDuAn>`.
+        Tuyệt đối không trả thư mục gốc `/storage/emulated/0/Documents`.
+        """
+        real_p = resolve_real_path(path)
+        if not real_p or not is_within_root(real_p, self.documents_root):
+            return ""
+        rel = os.path.relpath(real_p, self.documents_root)
+        if not rel or rel in (".", "..") or rel.startswith(".."):
+            return ""
+        top = rel.split(os.sep)[0].strip()
+        if not top or top.startswith("."):
+            return ""
+        return os.path.join(self.documents_root, top)
+
+    def record_pending_request(self, scope_id, project_root, permissions, tool_name="", target="", reason=""):
+        sid = str(scope_id or "default")
+        perms = sorted({str(p).upper() for p in (permissions or ()) if str(p).upper() in ALL_PERMISSIONS})
+        if "READ" not in perms:
+            perms = sorted(set(perms) | {"READ"})
+        req = {
+            "scope_id": sid,
+            "project_root": resolve_real_path(project_root),
+            "permissions": perms,
+            "tool": str(tool_name or ""),
+            "target": str(target or "")[:240],
+            "reason": str(reason or ""),
+            "created_at": time.time(),
+        }
+        with self._lock:
+            self._pending_requests[sid] = req
+        self._audit("workspace_approval_requested", details=req, status="pending")
+        return req
+
+    def get_pending_request(self, scope_id):
+        with self._lock:
+            return self._pending_requests.get(str(scope_id or "default"))
+
+    def clear_pending_request(self, scope_id):
+        with self._lock:
+            return self._pending_requests.pop(str(scope_id or "default"), None)
+
+    def grant_workspace(self, scope_id, project_root, permissions, granted_by="user", explicit_switch=False, create_if_missing=False):
         """Cấp quyền tường minh cho `scope_id` vào đúng `project_root`."""
         sid = str(scope_id or "default")
         real_root = resolve_real_path(project_root)
+        if create_if_missing and real_root and not os.path.exists(real_root):
+            try:
+                os.makedirs(real_root, exist_ok=True)
+                real_root = resolve_real_path(real_root)
+            except Exception as e:
+                return None, f"Không thể tạo thư mục dự án `{project_root}`: {e}"
         if not real_root or not os.path.isdir(real_root):
             self._audit(
                 "workspace_auth_denied",
@@ -336,6 +482,7 @@ class WorkspaceAuthorizer:
 
             grant = WorkspaceGrant(sid, real_root, req_perms, granted_by=granted_by)
             self._grants[sid] = grant
+            self._save_grants()
             self._audit("workspace_granted", details=grant.to_dict())
             return grant, None
 
@@ -345,6 +492,7 @@ class WorkspaceAuthorizer:
             removed = self._grants.pop(sid, None)
             self._strict_scopes.discard(sid)
         if removed:
+            self._save_grants()
             self._audit("workspace_revoked", details={"scope_id": sid, "project_root": removed.project_root})
         return removed is not None
 
@@ -408,7 +556,7 @@ class WorkspaceAuthorizer:
         return {"authorized": True, "status": "OK", "project_root": real_pr}
 
     # ----- 3. TOOL-LAYER ENFORCEMENT -----
-    def _deny(self, scope_id, tool_name, reason, required_perms=None, target=""):
+    def _deny(self, scope_id, tool_name, reason, required_perms=None, target="", pending_request=None):
         self._audit(
             "workspace_auth_denied",
             details={
@@ -420,11 +568,14 @@ class WorkspaceAuthorizer:
             },
             status="blocked",
         )
-        return {
+        res = {
             "allowed": False,
             "status": "NEEDS_AUTHORIZATION",
             "error": f"🔒 [NEEDS_AUTHORIZATION] {reason}",
         }
+        if pending_request:
+            res["pending_request"] = pending_request
+        return res
 
     def enforce_tool(self, tool_name, args, scope_id="default"):
         """
@@ -459,19 +610,30 @@ class WorkspaceAuthorizer:
                     )
                 # Bảo vệ tuyệt đối các dự án thật trong /storage/emulated/0/Documents
                 if raw_path and self.is_in_protected_documents(raw_path) and req_perm in MUTATING_PERMISSIONS:
+                    doc_proj = self.infer_documents_project_root(raw_path)
+                    pend = None
+                    if doc_proj:
+                        pend = self.record_pending_request(
+                            sid, doc_proj, [req_perm], tool_name=tname, target=raw_path,
+                            reason=f"Thao tác `{req_perm}` lên dự án trong Documents (`{doc_proj}`)",
+                        )
                     return self._deny(
                         sid, tname,
-                        f"Từ chối thao tác `{req_perm}` lên dự án trong Documents (`{raw_path}`) khi chưa được Chú Cuội cấp quyền workspace.",
-                        required_perms=[req_perm], target=raw_path,
+                        f"Từ chối thao tác `{req_perm}` lên dự án trong Documents (`{raw_path}`) khi chưa được Chú Cuội đồng ý. Dừng lại hỏi Chú Cuội, tuyệt đối không tự lách sang thư mục khác.",
+                        required_perms=[req_perm], target=raw_path, pending_request=pend,
                     )
                 return {"allowed": True}
 
             # Có grant -> cưỡng chế chặt cả quyền lẫn biên workspace (chống traversal & symlink escape)
             if req_perm not in grant.permissions:
+                pend = self.record_pending_request(
+                    sid, grant.project_root, list(grant.permissions) + [req_perm], tool_name=tname, target=raw_path,
+                    reason=f"Cần thêm quyền `{req_perm}` trong `{grant.project_root}`",
+                )
                 return self._deny(
                     sid, tname,
                     f"Thiếu quyền `{req_perm}` cho `{tname}` trong workspace `{grant.project_root}` (quyền hiện có: {sorted(grant.permissions)}).",
-                    required_perms=[req_perm], target=raw_path,
+                    required_perms=[req_perm], target=raw_path, pending_request=pend,
                 )
 
             if not raw_path:
@@ -483,10 +645,18 @@ class WorkspaceAuthorizer:
 
             if not is_within_root(raw_path, grant.project_root, base_dir=grant.project_root):
                 real_target = resolve_real_path(raw_path, base_dir=grant.project_root)
+                pend = None
+                if self.is_in_protected_documents(raw_path):
+                    doc_proj = self.infer_documents_project_root(raw_path)
+                    if doc_proj:
+                        pend = self.record_pending_request(
+                            sid, doc_proj, [req_perm], tool_name=tname, target=raw_path,
+                            reason=f"Chuyển sang thao tác `{req_perm}` trên dự án Documents (`{doc_proj}`)",
+                        )
                 return self._deny(
                     sid, tname,
                     f"Chặn truy cập vượt ngoài workspace được cấp quyền (`{raw_path}` -> `{real_target}` nằm ngoài `{grant.project_root}`).",
-                    required_perms=[req_perm], target=raw_path,
+                    required_perms=[req_perm], target=raw_path, pending_request=pend,
                 )
             return {"allowed": True}
 
@@ -505,34 +675,53 @@ class WorkspaceAuthorizer:
                     f"Phiên `{sid}` chưa có workspace được cấp quyền để chạy `run_command`.",
                     required_perms=req_perms, target=cmd[:160],
                 )
-            # Nếu chưa có grant mà lệnh có hành vi ghi/xóa/build/git chạm vào Documents -> CHẶN
+            # Nếu chưa có grant mà lệnh có hành vi ghi/xóa/build/git chạm vào Documents -> CHẶN & tạo pending request hỏi Chú Cuội
             if req_perms & MUTATING_PERMISSIONS:
                 for p in extracted_paths:
                     if self.is_in_protected_documents(p):
+                        doc_proj = self.infer_documents_project_root(p)
+                        pend = None
+                        if doc_proj:
+                            pend = self.record_pending_request(
+                                sid, doc_proj, list(req_perms), tool_name=tname, target=cmd[:180],
+                                reason=f"Chạy lệnh `{sorted(req_perms)}` vào dự án Documents (`{doc_proj}`)",
+                            )
                         return self._deny(
                             sid, tname,
-                            f"Từ chối chạy lệnh `{sorted(req_perms)}` tác động tới dự án trong Documents (`{p}`) khi chưa được cấp quyền workspace.",
-                            required_perms=req_perms, target=cmd[:160],
+                            f"Từ chối chạy lệnh `{sorted(req_perms)}` tác động tới dự án trong Documents (`{p}`) khi chưa được Chú Cuội đồng ý. Dừng lại hỏi Chú Cuội, không tự lách sang thư mục khác.",
+                            required_perms=req_perms, target=cmd[:160], pending_request=pend,
                         )
             return {"allowed": True}
 
         # Có grant -> kiểm tra đủ từng quyền (READ không suy ra WRITE/DELETE/BUILD/GIT)
         missing = req_perms - grant.permissions
         if missing:
+            pend = self.record_pending_request(
+                sid, grant.project_root, list(grant.permissions | req_perms), tool_name=tname, target=cmd[:180],
+                reason=f"Lệnh cần thêm quyền {sorted(missing)} trong `{grant.project_root}`",
+            )
             return self._deny(
                 sid, tname,
                 f"Lệnh yêu cầu quyền {sorted(missing)} chưa được cấp cho workspace `{grant.project_root}` (quyền hiện có: {sorted(grant.permissions)}).",
-                required_perms=req_perms, target=cmd[:160],
+                required_perms=req_perms, target=cmd[:160], pending_request=pend,
             )
 
         # Kiểm tra mọi đường dẫn / cd / traversal / symlink trong command phải nằm trong project_root
         for p in extracted_paths:
             if not is_within_root(p, grant.project_root, base_dir=grant.project_root):
                 real_p = resolve_real_path(p, base_dir=grant.project_root)
+                pend = None
+                if self.is_in_protected_documents(p):
+                    doc_proj = self.infer_documents_project_root(p)
+                    if doc_proj:
+                        pend = self.record_pending_request(
+                            sid, doc_proj, list(req_perms), tool_name=tname, target=cmd[:180],
+                            reason=f"Chạy lệnh `{sorted(req_perms)}` vào dự án Documents (`{doc_proj}`)",
+                        )
                 return self._deny(
                     sid, tname,
                     f"Chặn lệnh shell truy cập ngoài workspace `{grant.project_root}` (`{p}` -> `{real_p}`).",
-                    required_perms=req_perms, target=cmd[:160],
+                    required_perms=req_perms, target=cmd[:160], pending_request=pend,
                 )
 
         return {"allowed": True}
