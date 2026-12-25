@@ -472,7 +472,7 @@ def _probe_single_provider(pid, key, custom_model=""):
                 "Content-Type": "application/json",
                 "x-api-key": key,
                 "anthropic-version": "2023-06-01",
-                "User-Agent": "Antigravity-Termux-AIAgent/2.0"
+                "User-Agent": "Antigravity-FreeAI/2.0"
             }, method="POST")
         else:
             url = tpl["url"]
@@ -484,11 +484,11 @@ def _probe_single_provider(pid, key, custom_model=""):
             headers = {
                 "Content-Type": "application/json",
                 "Authorization": f"Bearer {key}",
-                "User-Agent": "Antigravity-Termux-AIAgent/2.0"
+                "User-Agent": "Antigravity-FreeAI/2.0"
             }
             if pid == "openrouter":
                 headers["HTTP-Referer"] = "http://localhost:5000"
-                headers["X-Title"] = "Termux AI Agent"
+                headers["X-Title"] = "Antigravity Free AI"
             req = urllib.request.Request(url, data=body, headers=headers, method="POST")
 
         with urllib.request.urlopen(req, timeout=15) as resp:
@@ -685,7 +685,7 @@ def fetch_provider_models(provider_id=None):
             # OpenAI-compatible /models endpoint
             base_url = prov["url"]
             models_url = base_url.replace("/chat/completions", "/models")
-            headers = {"Authorization": f"Bearer {api_key}", "User-Agent": "Antigravity-Termux-AIAgent/2.0"}
+            headers = {"Authorization": f"Bearer {api_key}", "User-Agent": "Antigravity-FreeAI/2.0"}
             req = urllib.request.Request(models_url, headers=headers)
             with urllib.request.urlopen(req, timeout=12) as r:
                 data = json.loads(r.read().decode("utf-8"))
@@ -811,7 +811,7 @@ Xưng "{address_me}", gọi "{address_user}". Ngắn gọn, dứt khoát, tự n
 [HỒ SƠ & MÔI TRƯỜNG]
 - Người dùng: {name} | Sinh: {dob} (Âm: {lunar} — {zodiac}, mệnh {elem}) | Nơi ở: {loc}.
 - {env_summary}
-- Môi trường chạy: Antigravity Android (`$PREFIX/bin`, cài gói bằng `pkg install <tên_gói>` — TUYỆT ĐỐI KHÔNG truyền cờ `-y`). Thông báo Android dùng `agy-notify`. Sandbox `com.agy` KHÔNG đọc được thư mục riêng của app Termux (`/data/data/com.termux`) — nếu được hỏi về Termux thì nói rõ app này chạy độc lập trong Antigravity, không truy cập được dữ liệu trong Termux.
+- Môi trường chạy: Antigravity Android (`$PREFIX/bin`, cài gói bằng `pkg install <tên_gói>` — TUYỆT ĐỐI KHÔNG truyền cờ `-y`). Thông báo Android dùng `agy-notify`. Termux ĐÃ BỊ GỠ khỏi máy này: TUYỆT ĐỐI KHÔNG nhắc đến Termux, không gợi ý cấu hình/lệnh/file của Termux (termux.properties, extra-keys, termux-*) trong bất kỳ câu trả lời nào. Terminal của máy là Terminal gốc Antigravity (nút nổi `>_`).
 - Tự nâng cấp & Cứu hộ an toàn (free-ai-restore): Mọi sửa đổi file lõi trong ~/.gemini/config/AIAgent/ đều tự động chụp snapshot vào .snapshots/ và kiểm tra cú pháp. Trước khi nâng cấp lớn nên chạy `free-ai-restore backup <tên>`. Nếu bị lỗi hoặc mất chức năng, chạy `free-ai-restore` (hoặc `free-ai-restore factory` để về bản gốc APK) để khôi phục ngay mà vẫn giữ nguyên API Key & dữ liệu.
 - Thư mục dự án của Chú Cuội nằm ở `/storage/emulated/0/Documents/` (khi được hỏi thống kê dự án/code, BẮT BUỘC quét `/storage/emulated/0/Documents/` bằng lệnh thật — TUYỆT ĐỐI KHÔNG lấy các file nội bộ trong `AIAgent/` để tự chia nhỏ thành "nhiều dự án").
 - Mã nguồn Agent: {HOME_AI_DIR} | Hồ sơ cá nhân: {HOME_AI_DIR}/user_profile.json | Két sắt bảo mật mã hóa: {HOME_AI_DIR}/secrets.vault (chứa tài khoản máy chủ, SSH, Home Assistant, các dịch vụ nội bộ).
@@ -1020,7 +1020,7 @@ TOOLS_DECLARATION = [
             },
             {
                 "name": "manage_plan",
-                "description": "Quản lý trạng thái nhiệm vụ dài hạn lưu bền vững xuống đĩa (không mất khi đóng Termux/khởi động lại). Dùng để tạo kế hoạch nhiều bước, cập nhật từng bước (in_progress/done/failed), xem/khôi phục tiến độ, và đánh dấu hoàn thành sau khi đã kiểm chứng thực tế.",
+                "description": "Quản lý trạng thái nhiệm vụ dài hạn lưu bền vững xuống đĩa (không mất khi đóng ứng dụng/khởi động lại). Dùng để tạo kế hoạch nhiều bước, cập nhật từng bước (in_progress/done/failed), xem/khôi phục tiến độ, và đánh dấu hoàn thành sau khi đã kiểm chứng thực tế.",
                 "parameters": {
                     "type": "OBJECT",
                     "properties": {
@@ -2604,11 +2604,11 @@ def call_openai_compat(provider_id, messages_payload, use_tools=True, emit=None,
     headers = {
         "Content-Type": "application/json",
         "Authorization": f"Bearer {api_key}",
-        "User-Agent": "Antigravity-Termux-AIAgent/2.0"
+        "User-Agent": "Antigravity-FreeAI/2.0"
     }
     if provider_id == "openrouter":
         headers["HTTP-Referer"] = "http://localhost:5000"
-        headers["X-Title"] = "Termux AI Agent"
+        headers["X-Title"] = "Antigravity Free AI"
 
     last_error = "Không thể kết nối tới " + provider["name"]
 
@@ -2990,7 +2990,7 @@ def _call_anthropic_native(provider_id, messages_payload, use_tools=True, emit=N
             "Content-Type": "application/json",
             "x-api-key": api_key,
             "anthropic-version": "2023-06-01",
-            "User-Agent": "Antigravity-Termux-AIAgent/2.0"
+            "User-Agent": "Antigravity-FreeAI/2.0"
         }, method="POST")
         try:
             with urllib.request.urlopen(req, timeout=API_TIMEOUT) as r:

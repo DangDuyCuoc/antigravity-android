@@ -260,9 +260,9 @@ ICON_512 = create_png_icon(512)
 CHIME_WAV = create_chime_wav()
 
 MANIFEST_JSON = """{
-  "name": "Termux AI",
-  "short_name": "Termux AI",
-  "description": "Termux AI Assistant on Android (Live Timeline)",
+  "name": "Free AI",
+  "short_name": "Free AI",
+  "description": "Free AI Assistant on Android (Live Timeline)",
   "id": "/",
   "start_url": "/",
   "scope": "/",
@@ -325,7 +325,7 @@ self.addEventListener('message', (event) => {
           .trim();
         const snippet = cleanText.length > 120 ? cleanText.substring(0, 120) + '...' : cleanText;
         const stepsN = data.steps_count || 0;
-        const title = stepsN > 0 ? ('⚡ Termux AI • Xong (' + stepsN + ' bước)') : '⚡ Termux AI';
+        const title = stepsN > 0 ? ('⚡ Free AI • Xong (' + stepsN + ' bước)') : '⚡ Free AI';
 
         await self.registration.showNotification(title, {
           body: snippet || 'Đã hoàn thành công việc!',
@@ -632,7 +632,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
     .ws-file-viewer.open { display: flex; }
     .ws-file-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 14px; background: #18181b; border-bottom: 1px solid #27272a; font-size: 0.8rem; color: #7dd3fc; font-family: monospace; gap: 8px; }
     .ws-file-pre { flex: 1; overflow: auto; padding: 12px 14px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.76rem; line-height: 1.45; color: #d4d4d8; white-space: pre; background: #0b0b0c; }
-    /* Built-in Terminal Tab (Termux / CMD style) */
+    /* Built-in Terminal Tab (CMD style) */
     #ws-tab-term { display: none; flex-direction: column; flex: 1; overflow: hidden; background: #070709; }
     #ws-tab-term.active { display: flex; }
     #term-screen { flex: 1; overflow-y: auto; padding: 10px 12px 18px; background: #070709; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; line-height: 1.48; color: #e4e4e7; cursor: text; }
@@ -2316,7 +2316,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       if (runId && (swWatchedRuns.has(runId) || swNotifiedRuns.has(runId))) return;
       const cleanText = (text || 'Đã hoàn thành công việc!').replace(/```[\s\S]*?```/g, ' ').replace(/<[^>]*>/g, '').replace(/[*_#`]/g, '').replace(/\s+/g, ' ').trim();
       const snippet = cleanText.length > 120 ? cleanText.substring(0, 120) + '...' : cleanText;
-      const title = (stepsCount && stepsCount > 0) ? `⚡ Termux AI • Xong (${stepsCount} bước)` : '⚡ Termux AI';
+      const title = (stepsCount && stepsCount > 0) ? `⚡ Free AI • Xong (${stepsCount} bước)` : '⚡ Free AI';
       const tag = runId ? ('termux-task-' + runId) : 'termux-task';
       if ('Notification' in window && Notification.permission === 'granted') {
         if (navigator.serviceWorker && navigator.serviceWorker.ready) {

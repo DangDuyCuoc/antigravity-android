@@ -1,7 +1,7 @@
-#!/usr/bin/env python3
+#!/data/user/0/com.agy/files/usr/bin/python3
 # -*- coding: utf-8 -*-
 """
-Autonomous Execution Engine for Termux AI Agent (100% Python stdlib)
+Autonomous Execution Engine for Free AI Agent (100% Python stdlib)
 Provides:
 - SecretRedactor: redacts tokens/passwords/keys from logs & outputs
 - PermissionManager: auto-approves routine ops, blocks irreversible destructive ops
@@ -117,7 +117,7 @@ class PermissionManager:
 
 # ----------------- 3. ENVIRONMENT INSPECTOR -----------------
 class EnvironmentInspector:
-    """Tự động kiểm tra công cụ, GitHub CLI/Token, môi trường Termux & hồ sơ để Agent không bao giờ hỏi lại."""
+    """Tự động kiểm tra công cụ, GitHub CLI/Token, môi trường Antigravity & hồ sơ để Agent không bao giờ hỏi lại."""
 
     def __init__(self, ai_dir, profile_getter):
         self.ai_dir = ai_dir
@@ -343,7 +343,7 @@ class ProjectInspector:
 class TaskStateManager:
     """
     Quản lý trạng thái nhiệm vụ dài hạn lưu xuống đĩa (JSON).
-    - Khôi phục đúng tiến độ sau khi Termux bị đóng / thiết bị khởi động lại.
+    - Khôi phục đúng tiến độ sau khi ứng dụng bị đóng / thiết bị khởi động lại.
     - Không chạy lại các bước đã hoàn thành (done).
     - Chỉ cho phép đánh dấu hoàn thành (completed) khi đã kiểm chứng (verified=True).
     """
@@ -1094,7 +1094,7 @@ def web_search_ddg(query, max_results=6, timeout=12, gemini_api_key="", gemini_m
         return {"error": "Thiếu từ khóa tìm kiếm (query)."}
 
     app_headers = {
-        "User-Agent": "AntigravityTermuxAgent/2.0 (https://localhost; local-assistant)",
+        "User-Agent": "AntigravityFreeAI/2.0 (https://localhost; local-assistant)",
         "Accept-Language": "vi-VN,vi;q=0.9,en;q=0.8"
     }
     browser_headers = {
@@ -1279,7 +1279,7 @@ def _load_nmap_oui_db():
         return _NMAP_OUI_CACHE
     db = {}
     candidates = [
-        "/data/data/com.termux/files/usr/share/nmap/nmap-mac-prefixes",
+        "/data/user/0/com.agy/files/usr/share/nmap/nmap-mac-prefixes",
         "/usr/share/nmap/nmap-mac-prefixes",
         os.path.join(os.environ.get("PREFIX", ""), "share/nmap/nmap-mac-prefixes"),
     ]
@@ -1331,7 +1331,7 @@ def lookup_mac_vendor(mac, allow_online=True):
             fmt_mac = f"{prefix[0:2]}:{prefix[2:4]}:{prefix[4:6]}"
             req = urllib.request.Request(
                 f"https://api.macvendors.com/{fmt_mac}",
-                headers={"User-Agent": "Antigravity-Termux-AIAgent/2.0"}
+                headers={"User-Agent": "Antigravity-FreeAI/2.0"}
             )
             with urllib.request.urlopen(req, timeout=2.0) as r:
                 vendor = r.read(120).decode("utf-8", errors="ignore").strip()
@@ -1381,7 +1381,7 @@ def _find_rish_binary():
     for cand in (
         os.path.join(os.environ.get("PREFIX", ""), "bin", "rish"),
         os.path.expanduser("~/rish"),
-        "/data/data/com.termux/files/usr/bin/rish",
+        "/data/user/0/com.agy/files/usr/bin/rish",
         "/data/data/com.termux/files/home/rish",
     ):
         if cand and os.path.isfile(cand):
@@ -1972,7 +1972,7 @@ def ha_control(action="summary", entity_id="", domain="", service="", data=None,
     headers = {
         "Authorization": f"Bearer {tok}",
         "Content-Type": "application/json",
-        "User-Agent": "Antigravity-Termux-AIAgent/2.0"
+        "User-Agent": "Antigravity-FreeAI/2.0"
     }
 
     def _ha_req(path, method="GET", payload=None):
@@ -2750,7 +2750,7 @@ def server_manage(action="status", command="", vault_data=None, query="", tmdb_i
         if not ssh_pw:
             return {"error": "Thiếu mật khẩu SSH trong secrets.vault."}
         if not shutil.which("ssh") or not shutil.which("sshpass"):
-            return {"error": "Termux thiếu gói ssh hoặc sshpass (chạy: pkg install openssh sshpass)."}
+            return {"error": "Máy thiếu gói ssh hoặc sshpass (chạy: pkg install openssh sshpass)."}
         try:
             p = subprocess.run(
                 [
