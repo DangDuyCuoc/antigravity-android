@@ -77,6 +77,13 @@ class ProMaxRuntime:
         self.dual_brain = DualBrainOrchestrator(self, max_replans=2)
         self.chat_orchestrator = ChatOrchestrator(self)
 
+        # Gắn runtime vào agent_core để edit_file/write_file tự dùng ProjectIntel + WorkspaceGuard
+        if core_module is not None and hasattr(core_module, "register_pro_max_runtime"):
+            try:
+                core_module.register_pro_max_runtime(self)
+            except Exception:
+                pass
+
         # Đăng ký handlers cho research & health_check
         self.engine.register_handler("research", self._handle_research_task)
         self.engine.register_handler("health_check", self._handle_health_task)
@@ -159,3 +166,78 @@ class ProMaxRuntime:
             "knowledge_graph": self.kg_eval.kg_stats(),
             "evaluation": self.kg_eval.get_eval_metrics(limit=50),
         }
+
+    def record_verified_outcome(self, session_id, user_text, result, role="general", verified_override=None):
+        """
+        Tự động cập nhật Knowledge Graph (node/edge có căn cứ) và Evaluation sau mỗi lượt chạy có thao tác thật.
+        KHÔNG ghi dữ liệu suy đoán chưa xác minh thành sự thật.
+        """
+        if not isinstance(result, dict):
+            return {"updated_nodes": 0, "evaluated": False}
+
+        steps = result.get("steps") or []
+        if not steps and verified_override is None:
+            return {"updated_nodes": 0, "evaluated": False}
+
+        updated_nodes = 0
+        tool_failures = 0
+        touched_files = []
+
+        for st in steps:
+            tname = st.get("tool", "")
+            status = st.get("status", "")
+            targs = st.get("args") or {}
+            tres = st.get("result") if isinstance(st.get("result"), dict) else {}
+
+            if status == "error":
+                tool_failures += 1
+                err_txt = str(tres.get("error") or "")[:160]
+                if err_txt:
+                    inc_id = f"incident:{tname}:{abs(hash(err_txt)) % 100000}"
+                    self.kg_eval.upsert_node(inc_id, "incident", f"Lỗi {tname}: {err_txt[:80]}", {"tool": tname}, source=f"session:{session_id}", verified=True)
+                    updated_nodes += 1
+                continue
+
+            if status != "done":
+                continue
+
+            if tname in ("edit_file", "write_file") and tres.get("success"):
+                fpath = str(tres.get("path") or targs.get("path") or "")
+                if fpath:
+                    touched_files.append(fpath)
+                    proj_dir = os.path.basename(os.path.dirname(os.path.abspath(fpath))) or "project"
+                    proj_id = f"project:{proj_dir}"
+                    file_id = f"file:{os.path.abspath(fpath)}"
+                    self.kg_eval.upsert_node(proj_id, "project", proj_dir, {"dir": os.path.dirname(os.path.abspath(fpath))}, source=f"tool:{tname}", verified=True)
+                    self.kg_eval.upsert_node(file_id, "file", os.path.basename(fpath), {"path": os.path.abspath(fpath), "syntax": "OK"}, source=f"tool:{tname}", verified=True)
+                    self.kg_eval.link(proj_id, "contains", file_id, source=f"tool:{tname}", verified=True)
+                    updated_nodes += 2
+                    imp = tres.get("impact_analysis") or {}
+                    for api_ep in (imp.get("affected_apis") or [])[:5]:
+                        api_id = f"api:{api_ep}"
+                        self.kg_eval.upsert_node(api_id, "api", api_ep, {}, source="project_intel", verified=True)
+                        self.kg_eval.link(file_id, "affects_api", api_id, source="project_intel", verified=True)
+                        updated_nodes += 1
+
+            elif tname == "server_manage":
+                self.kg_eval.upsert_node("server:p606", "server", "P6-06 Server", {}, source="tool:server_manage", verified=True)
+                updated_nodes += 1
+            elif tname == "ha_control":
+                self.kg_eval.upsert_node("service:home_assistant", "service", "Home Assistant", {}, source="tool:ha_control", verified=True)
+                self.kg_eval.link("server:p606", "hosts", "service:home_assistant", source="tool:ha_control", verified=True)
+                updated_nodes += 1
+
+        is_cancelled = bool(result.get("cancelled"))
+        is_verified = bool(verified_override) if verified_override is not None else (not is_cancelled and tool_failures == 0 and len(steps) > 0)
+        is_success = is_verified and not str(result.get("reply", "")).startswith("⚠️")
+
+        self.kg_eval.record_evaluation(
+            task_id=f"chat_{session_id}_{int(os.getpid())}",
+            role=role,
+            success=is_success,
+            verified=is_verified,
+            tool_failures=tool_failures,
+            duration_sec=float(result.get("elapsed") or 0.0),
+            notes=str(user_text or "")[:160],
+        )
+        return {"updated_nodes": updated_nodes, "evaluated": True, "verified": is_verified, "touched_files": touched_files}

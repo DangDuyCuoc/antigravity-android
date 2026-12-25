@@ -88,6 +88,15 @@ git_checkpoint = _ae.GitCheckpointManager(AI_DIR)
 memory_compactor = _ae.SessionMemoryCompactor()
 grounding_validator = _ae.GroundingValidator()
 context_engine = _ce.ContextEngine(AI_DIR, redactor=secret_redactor)
+_PRO_MAX_RT = None
+
+
+def register_pro_max_runtime(rt):
+    """Gắn ProMaxRuntime để edit_file/write_file tự chạy ProjectIntelligence + WorkspaceGuard."""
+    global _PRO_MAX_RT
+    _PRO_MAX_RT = rt
+
+
 env_inspector = None  # khởi tạo sau khi get_user_profile() được định nghĩa
 
 DEFAULT_CMD_TIMEOUT = 600   # 10 phút mặc định (không còn timeout 30s!)
@@ -2023,25 +2032,60 @@ def execute_tool(tool_name, args, emit=None, step_id=None, cancel_event=None, se
             cp_id = git_checkpoint.ensure_turn_checkpoint(path, turn_key=session_id)
             bak_path = _backup_file_before_edit(path)
             updated = orig.replace(old_text, new_text) if replace_all else orig.replace(old_text, new_text, 1)
-            with open(path, "w", encoding="utf-8") as f:
-                f.write(updated)
 
-            syn_err = _validate_file_syntax(path)
-            if syn_err:
-                # Tự động hoàn tác ngay lập tức để KHÔNG BAO GIỜ làm banh code đang chạy!
+            impact_info = None
+            ws_meta = None
+            if _PRO_MAX_RT is not None:
+                if path.endswith(".py") and hasattr(_PRO_MAX_RT, "project_intel"):
+                    try:
+                        impact_info = _PRO_MAX_RT.project_intel.analyze_impact(
+                            os.path.dirname(os.path.abspath(path)), os.path.basename(path)
+                        )
+                    except Exception:
+                        impact_info = None
+                if hasattr(_PRO_MAX_RT, "workspace"):
+                    st = _PRO_MAX_RT.workspace.stage_edit(path, updated, owner_id=str(session_id or "chat"))
+                    if not st.get("ok"):
+                        return {"error": f"WORKSPACE_LOCK_BLOCKED: {st.get('error', 'File đang bị khóa bởi worker khác')}"}
+                    vr = _PRO_MAX_RT.workspace.verify_stage(st["stage_id"])
+                    if not vr.get("verified"):
+                        _PRO_MAX_RT.workspace.cleanup_stage(st["stage_id"])
+                        return {
+                            "error": f"WORKSPACE_GUARD_BLOCKED: Bản staged lỗi cú pháp -> KHÔNG ghi vào file thật! Chi tiết: {vr.get('evidence') or vr.get('error')}",
+                            "verified": False,
+                            "stage_blocked": True,
+                        }
+                    ap = _PRO_MAX_RT.workspace.apply_stage(st["stage_id"])
+                    if not ap.get("ok"):
+                        _PRO_MAX_RT.workspace.rollback_stage(st["stage_id"])
+                        return {"error": f"WORKSPACE_GUARD_APPLY_FAILED: {ap.get('error')}"}
+                    ws_meta = {"stage_id": st["stage_id"], "verified": True, "diff_preview": (st.get("diff") or "")[:600]}
+
+            if ws_meta is None:
                 with open(path, "w", encoding="utf-8") as f:
-                    f.write(orig)
-                return {
-                    "error": f"Phát hiện lỗi cú pháp sau khi sửa → ĐÃ TỰ ĐỘNG KHÔI PHỤC bản gốc an toàn! Chi tiết lỗi: {syn_err}"
-                }
+                    f.write(updated)
+                syn_err = _validate_file_syntax(path)
+                if syn_err:
+                    with open(path, "w", encoding="utf-8") as f:
+                        f.write(orig)
+                    return {
+                        "error": f"Phát hiện lỗi cú pháp sau khi sửa → ĐÃ TỰ ĐỘNG KHÔI PHỤC bản gốc an toàn! Chi tiết lỗi: {syn_err}"
+                    }
 
             res_edit = {
                 "success": True,
                 "path": path,
                 "replacements": count if replace_all else 1,
                 "backup": bak_path,
-                "syntax_check": "OK"
+                "syntax_check": "OK",
             }
+            if ws_meta:
+                res_edit["workspace_guard"] = ws_meta
+            if impact_info and impact_info.get("found"):
+                res_edit["impact_analysis"] = {
+                    "direct_dependents": impact_info.get("direct_dependents", []),
+                    "affected_apis": impact_info.get("affected_apis", []),
+                }
             if cp_id:
                 res_edit["git_checkpoint"] = cp_id
             return res_edit
@@ -2068,16 +2112,35 @@ def execute_tool(tool_name, args, emit=None, step_id=None, cancel_event=None, se
                 bak_path = _backup_file_before_edit(path)
 
             os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-            with open(path, "w", encoding="utf-8") as f:
-                f.write(content)
+            ws_meta = None
+            if _PRO_MAX_RT is not None and hasattr(_PRO_MAX_RT, "workspace"):
+                st = _PRO_MAX_RT.workspace.stage_edit(path, content, owner_id=str(session_id or "chat"))
+                if not st.get("ok"):
+                    return {"error": f"WORKSPACE_LOCK_BLOCKED: {st.get('error')}"}
+                vr = _PRO_MAX_RT.workspace.verify_stage(st["stage_id"])
+                if not vr.get("verified"):
+                    _PRO_MAX_RT.workspace.cleanup_stage(st["stage_id"])
+                    return {
+                        "error": f"WORKSPACE_GUARD_BLOCKED: Nội dung file lỗi cú pháp -> KHÔNG ghi đè file thật! Chi tiết: {vr.get('evidence') or vr.get('error')}",
+                        "verified": False,
+                        "stage_blocked": True,
+                    }
+                ap = _PRO_MAX_RT.workspace.apply_stage(st["stage_id"])
+                if not ap.get("ok"):
+                    _PRO_MAX_RT.workspace.rollback_stage(st["stage_id"])
+                    return {"error": f"WORKSPACE_GUARD_APPLY_FAILED: {ap.get('error')}"}
+                ws_meta = {"stage_id": st["stage_id"], "verified": True}
 
-            syn_err = _validate_file_syntax(path)
-            if syn_err and orig is not None:
+            if ws_meta is None:
                 with open(path, "w", encoding="utf-8") as f:
-                    f.write(orig)
-                return {
-                    "error": f"Phát hiện lỗi cú pháp sau khi ghi → ĐÃ TỰ ĐỘNG KHÔI PHỤC bản gốc an toàn! Chi tiết lỗi: {syn_err}"
-                }
+                    f.write(content)
+                syn_err = _validate_file_syntax(path)
+                if syn_err and orig is not None:
+                    with open(path, "w", encoding="utf-8") as f:
+                        f.write(orig)
+                    return {
+                        "error": f"Phát hiện lỗi cú pháp sau khi ghi → ĐÃ TỰ ĐỘNG KHÔI PHỤC bản gốc an toàn! Chi tiết lỗi: {syn_err}"
+                    }
 
             if os.path.basename(path) == "user_profile.json":
                 try:

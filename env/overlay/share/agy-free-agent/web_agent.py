@@ -2993,6 +2993,8 @@ class ChatRunManager:
                             user_text,
                             emit=_push,
                             cancel_event=cancel_event,
+                            turn_messages=turn_messages,
+                            session_id=session["id"],
                         )
                     except Exception:
                         result = None
@@ -3003,6 +3005,11 @@ class ChatRunManager:
                         cancel_event=cancel_event,
                         session_id=session["id"]
                     )
+                    if pro_max_rt is not None and (result.get("steps") or []):
+                        try:
+                            pro_max_rt.record_verified_outcome(session["id"], user_text, result)
+                        except Exception:
+                            pass
                 _commit_chat_turn(session, user_text, img_list, att_name, result)
 
                 run_obj["final_summary"] = {

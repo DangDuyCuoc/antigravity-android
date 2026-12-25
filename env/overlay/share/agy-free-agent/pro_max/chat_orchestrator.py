@@ -60,13 +60,31 @@ def _infer_task_spec_from_text(text):
     return {"kind": "ai_prompt", "payload": {"prompt": text}}
 
 
+_COMPLEX_CODE_VERB_RX = re.compile(
+    r"(?i)(sửa lỗi|fix\s+bug|debug|refactor|nâng cấp|triển khai|tối ưu code|viết test|chạy test|sửa file|sửa code|kiểm tra lỗi code)"
+)
+_CODE_TARGET_RX = re.compile(
+    r"(?i)(/[A-Za-z0-9_.\-/]+|[A-Za-z0-9_\-]+\.(?:py|js|ts|java|sh|html|css|json)|dự án|project|module|unittest|traceback|bug)"
+)
+_FILE_PATH_EXTRACT_RX = re.compile(r"(/[A-Za-z0-9_.\-/]+\.(?:py|js|ts|java|sh|json))")
+
+
 class ChatOrchestrator:
     def __init__(self, runtime):
         self.rt = runtime
 
-    def try_handle(self, user_text, emit=None, cancel_event=None):
+    def is_complex_coding_task(self, text):
+        """Phân loại độ phức tạp: chỉ kích hoạt Dual-Brain cho yêu cầu lập trình có mục tiêu cụ thể; việc đơn giản đi qua agent_core để tiết kiệm quota."""
+        t = str(text or "").strip()
+        if len(t) < 16:
+            return False
+        if self.rt.router.can_handle_without_model(t):
+            return False
+        return bool(_COMPLEX_CODE_VERB_RX.search(t) and _CODE_TARGET_RX.search(t))
+
+    def try_handle(self, user_text, emit=None, cancel_event=None, turn_messages=None, session_id="default"):
         """
-        Thử điều phối trực tiếp qua Pro Max Brain/TaskEngine/Scheduler.
+        Thử điều phối trực tiếp qua Pro Max Brain/TaskEngine/Scheduler/DualBrain.
         Trả dict giống kết quả `run_agent_turn` nếu đã xử lý, hoặc trả `None` để chạy luồng chat chuẩn.
         """
         text = str(user_text or "").strip()
@@ -93,7 +111,124 @@ class ChatOrchestrator:
         if multi_res is not None:
             return multi_res
 
+        # 5. Yêu cầu lập trình phức tạp -> Dual-Brain (Planner -> Executor -> Reviewer + Replan hữu hạn)
+        if self.rt.core is not None and turn_messages is not None and self.is_complex_coding_task(text):
+            return self._handle_dual_brain_coding(
+                text,
+                turn_messages=turn_messages,
+                session_id=session_id,
+                emit=emit,
+                cancel_event=cancel_event,
+            )
+
         return None
+
+    def _handle_dual_brain_coding(self, text, turn_messages, session_id="default", emit=None, cancel_event=None):
+        """
+        Chạy chu trình Dual-Brain thực tế cho yêu cầu lập trình phức tạp:
+        - Planner: chọn subagent role + chạy ProjectIntelligence analyze_impact nếu có file.
+        - Executor: chạy core.run_agent_turn (edit_file/write_file tự đi qua WorkspaceGuard).
+        - Reviewer: kiểm tra độc lập py_compile + test_*.py liên quan; nếu fail -> replan tối đa 1 lần.
+        - Tuyệt đối không báo PASS nếu Reviewer thất bại.
+        """
+        import os, sys, glob
+        t0 = time.time()
+        mentioned_files = [p for p in _FILE_PATH_EXTRACT_RX.findall(text) if os.path.isfile(p)]
+        all_steps = []
+        touched_py = []
+        last_exec_res = None
+        trace = {"planner_called": False, "executor_called": False, "reviewer_called": False, "project_intel_called": False}
+
+        # Chuẩn bị impact từ ProjectIntelligence trước khi giao cho Executor
+        impact_notes = []
+        for fp in mentioned_files[:3]:
+            if fp.endswith(".py"):
+                imp = self.rt.project_intel.analyze_impact(os.path.dirname(os.path.abspath(fp)), os.path.basename(fp))
+                trace["project_intel_called"] = True
+                if imp.get("found"):
+                    impact_notes.append(f"{os.path.basename(fp)} -> phụ thuộc: {imp.get('direct_dependents', [])}, API: {imp.get('affected_apis', [])}")
+
+        def _exec_step(plan_obj, attempt, prev_review):
+            nonlocal last_exec_res
+            trace["planner_called"] = True
+            trace["executor_called"] = True
+            msgs = list(turn_messages)
+            extra = f"[Dual-Brain Planner | Role={plan_obj['subagent_role']} | Lần={attempt}]"
+            if impact_notes:
+                extra += "\nPhạm vi ảnh hưởng (Project Intelligence): " + "; ".join(impact_notes)
+            if prev_review and not prev_review.get("approved"):
+                extra += f"\n[Reviewer báo CHƯA ĐẠT ở lần trước]: {json.dumps(prev_review.get('evidence', []), ensure_ascii=False)[:400]}\nHãy sửa đúng lỗi trên rồi kiểm chứng lại."
+            msgs.append({"role": "user", "parts": [{"text": extra}]})
+
+            res = self.rt.core.run_agent_turn(
+                msgs,
+                emit=emit,
+                cancel_event=cancel_event,
+                max_turns=10,
+                session_id=session_id,
+                max_auto_continues=2,
+            )
+            last_exec_res = res
+            for st in (res.get("steps") or []):
+                all_steps.append(st)
+                if st.get("tool") in ("edit_file", "write_file") and st.get("status") == "done":
+                    p = (st.get("result") or {}).get("path") or (st.get("args") or {}).get("path")
+                    if p and str(p).endswith(".py") and p not in touched_py:
+                        touched_py.append(p)
+            return res
+
+        # Chạy vòng Dual-Brain với tối đa 1 lần replan (tiết kiệm quota)
+        prev_max = self.rt.dual_brain.max_replans
+        self.rt.dual_brain.max_replans = 1
+        try:
+            plan_obj = self.rt.dual_brain.plan(text, target_files=mentioned_files if mentioned_files else None)
+            trace["planner_called"] = True
+            final_review = None
+            attempts_used = 0
+            for attempt in range(1, self.rt.dual_brain.max_replans + 2):
+                attempts_used = attempt
+                exec_res = _exec_step(plan_obj, attempt, final_review)
+                if exec_res.get("cancelled"):
+                    break
+                check_files = list(dict.fromkeys(touched_py + [f for f in mentioned_files if f.endswith(".py")]))
+                # Tìm file test_*.py cùng thư mục với file vừa sửa (nếu có) để Reviewer chạy kiểm thử độc lập
+                test_cmd = None
+                for cf in check_files:
+                    tdir = os.path.dirname(os.path.abspath(cf))
+                    cands = sorted(glob.glob(os.path.join(tdir, "test_*.py")))
+                    if cands:
+                        test_cmd = [sys.executable, cands[0]]
+                        break
+                final_review = self.rt.dual_brain.review(exec_res, check_files=check_files, test_cmd=test_cmd)
+                trace["reviewer_called"] = True
+                if final_review.get("approved"):
+                    break
+        finally:
+            self.rt.dual_brain.max_replans = prev_max
+
+        elapsed = round(time.time() - t0, 2)
+        reply = (last_exec_res or {}).get("reply", "").strip()
+        approved = bool(final_review and final_review.get("approved"))
+
+        # Không bao giờ báo PASS khi Reviewer thất bại!
+        if not approved and final_review is not None:
+            reply = (
+                f"⚠️ **Dual-Brain Reviewer xác minh CHƯA ĐẠT** (sau {attempts_used} lượt, vai trò `{plan_obj['subagent_role']}`):\n"
+                f"- Bằng chứng lỗi: `{json.dumps(final_review.get('evidence', []), ensure_ascii=False)[:350]}`\n\n"
+                + reply
+            )
+
+        out = self._wrap_result(reply, steps=all_steps, elapsed=elapsed)
+        out["cancelled"] = bool((last_exec_res or {}).get("cancelled"))
+        out["dual_brain"] = {
+            "role": plan_obj["subagent_role"],
+            "attempts": attempts_used,
+            "approved": approved,
+            "review": final_review,
+            "trace": trace,
+        }
+        self.rt.record_verified_outcome(session_id, text, out, role=plan_obj["subagent_role"], verified_override=approved)
+        return out
 
     def _wrap_result(self, reply, steps=None, elapsed=0.0):
         qinfo = self.rt.core.quota_tracker.get_info() if (self.rt.core and hasattr(self.rt.core, "quota_tracker")) else {}
