@@ -670,16 +670,15 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button class="sidebar-close" onclick="toggleSidebar(false)">✕</button>
     </div>
 
-    <div class="sidebar-sec-head">
-      <span>Antigravity (Tiếp sức) ⌄</span>
-      <button class="sidebar-plus-btn" onclick="openHandoffModal()" title="Xem tất cả phiên Antigravity">⚡</button>
-    </div>
-    <div id="agy-sidebar-list" class="agy-sidebar-list">
-      <div style="font-size:0.76rem;color:#52525b;padding:6px 10px;">Đang tải...</div>
+    <div style="padding:10px 10px 6px;">
+      <button type="button" onclick="toggleSidebar(false);openHandoffModal()" style="width:100%;display:flex;align-items:center;justify-content:space-between;background:#18181b;border:1px solid #27272a;border-radius:10px;padding:10px 12px;color:#f4f4f5;font-size:0.84rem;font-weight:600;cursor:pointer;">
+        <span>⚡ Tiếp sức từ Antigravity</span>
+        <span style="color:#a1a1aa;font-size:0.9rem;">›</span>
+      </button>
     </div>
 
     <div class="sidebar-sec-head">
-      <span>Conversations ⌄</span>
+      <span>Cuộc trò chuyện</span>
       <button class="sidebar-plus-btn" onclick="startNewChat()" title="Đoạn chat mới">+</button>
     </div>
     <div id="sessions-list" class="sessions-list"></div>
