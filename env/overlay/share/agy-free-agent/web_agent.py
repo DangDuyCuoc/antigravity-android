@@ -142,10 +142,13 @@ class SessionManager:
             session_data["updated_at"] = datetime.datetime.now().isoformat()
             fpath = self._get_path(session_id)
             try:
-                with open(fpath, "w", encoding="utf-8") as f:
-                    json.dump(session_data, f, ensure_ascii=False, indent=2)
+                core._ce.atomic_write_json(fpath, session_data)
             except Exception:
-                pass
+                try:
+                    with open(fpath, "w", encoding="utf-8") as f:
+                        json.dump(session_data, f, ensure_ascii=False, indent=2)
+                except Exception:
+                    pass
 
     def switch_session(self, session_id):
         fpath = self._get_path(session_id)
@@ -176,6 +179,8 @@ class SessionManager:
                 s["messages"] = []
                 s["gemini_history"] = []
                 s["session_summary"] = ""
+                s.pop("context_v2", None)
+                core.context_engine.ensure_session_v2(s)
                 self.save_session(s)
                 return s
             return None
@@ -188,8 +193,7 @@ class SessionManager:
                     s = json.load(f)
                 s["title"] = new_title.strip() or "Đoạn chat"
                 s["updated_at"] = datetime.datetime.now().isoformat()
-                with open(fpath, "w", encoding="utf-8") as f:
-                    json.dump(s, f, ensure_ascii=False, indent=2)
+                core._ce.atomic_write_json(fpath, s)
                 return s
             except Exception:
                 pass
@@ -760,12 +764,30 @@ HTML_PAGE = r"""<!DOCTYPE html>
             <span id="model-badge" class="model-name">...</span>
             <span class="model-caret">^</span>
           </div>
+          <button type="button" id="ctx-pill" onclick="openContextModal()" title="Context Engine &amp; Memory V2" style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#94a3b8;font-size:11px;font-weight:600;padding:4px 8px;border-radius:12px;cursor:pointer;white-space:nowrap;">CTX 0%</button>
         </div>
         <div class="composer-right">
           <button type="button" id="send-btn" onclick="handleSend()" aria-label="Gửi">
             <svg id="send-icon" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Context Engine V2 Modal -->
+  <div id="ctx-modal" class="modal-overlay" onclick="closeContextModal(event)">
+    <div class="modal-card" style="max-height:84vh;overflow-y:auto;padding:14px;">
+      <div class="modal-header" style="margin-bottom:10px;padding-bottom:8px;">
+        <div class="modal-title">🧠 Context Engine &amp; Memory V2</div>
+        <button class="modal-close" onclick="closeContextModal(null, true)">✕</button>
+      </div>
+      <div id="ctx-status-box" style="font-size:12.5px;line-height:1.55;color:#cbd5e1;margin-bottom:10px;">Đang tải...</div>
+      <div style="font-size:11.5px;color:#94a3b8;margin-bottom:6px;">Bản tóm tắt ngữ cảnh hiện tại (chỉ nén working context, KHÔNG xóa lịch sử gốc):</div>
+      <pre id="ctx-summary-box" style="background:rgba(15,23,42,0.75);border:1px solid rgba(148,163,184,0.2);border-radius:8px;padding:10px;font-size:11.5px;white-space:pre-wrap;word-break:break-word;max-height:220px;overflow-y:auto;color:#e2e8f0;margin:0 0 12px 0;">Chưa có bản tóm tắt.</pre>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" onclick="triggerManualCompress()" style="flex:1;background:#0ea5e9;color:#fff;border:none;border-radius:8px;padding:8px 10px;font-size:12.5px;font-weight:600;cursor:pointer;">🗜️ Nén ngữ cảnh</button>
+        <button type="button" id="ctx-rollback-btn" onclick="triggerContextRollback()" style="background:rgba(255,255,255,0.08);color:#e2e8f0;border:1px solid rgba(148,163,184,0.25);border-radius:8px;padding:8px 10px;font-size:12px;cursor:pointer;display:none;">↩️ Hoàn tác nén</button>
       </div>
     </div>
   </div>
@@ -1686,6 +1708,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       document.getElementById('m-reqs').innerText = `${q.used_today} / ${q.limit_today}`;
       document.getElementById('m-tokens').innerText = (q.tokens_used || 0).toLocaleString();
       document.getElementById('m-key').innerText = q.active_provider_name || `Key #${q.active_key_index}`;
+      if (typeof refreshContextBadge === 'function') refreshContextBadge();
 
       const pGrid = document.getElementById('provider-grid');
       if (pGrid && Array.isArray(q.providers)) {
@@ -1926,6 +1949,86 @@ HTML_PAGE = r"""<!DOCTYPE html>
         document.getElementById('quota-modal').style.display = 'none';
       }
     }
+
+    function applyContextBadge(ctx) {
+      const pill = document.getElementById('ctx-pill');
+      if (!pill || !ctx) return;
+      const pct = Math.round(ctx.usage_percent || 0);
+      pill.textContent = `CTX ${pct}%`;
+      const st = ctx.state || 'normal';
+      let col = '#94a3b8';
+      let brd = 'rgba(255,255,255,0.12)';
+      if (st === 'warning') { col = '#f87171'; brd = 'rgba(248,113,113,0.45)'; }
+      else if (st === 'compressing' || st === 'preparing') { col = '#fbbf24'; brd = 'rgba(251,191,36,0.45)'; }
+      else if (st === 'monitoring' || st === 'compressed') { col = '#38bdf8'; brd = 'rgba(56,189,248,0.4)'; }
+      pill.style.color = col;
+      pill.style.borderColor = brd;
+    }
+
+    function refreshContextBadge() {
+      const sid = (typeof currentSessionId !== 'undefined' && currentSessionId) ? `?session_id=${encodeURIComponent(currentSessionId)}` : '';
+      fetch('/api/context/status' + sid).then(r => r.json()).then(d => {
+        if (d && d.context) applyContextBadge(d.context);
+      }).catch(()=>{});
+    }
+
+    function renderContextModalData(ctx, sumData) {
+      const box = document.getElementById('ctx-status-box');
+      const sbox = document.getElementById('ctx-summary-box');
+      const rb = document.getElementById('ctx-rollback-btn');
+      if (ctx && box) {
+        const stateLabels = { normal: 'Normal', monitoring: 'Monitoring', preparing: 'Preparing', compressing: 'Compressing', compressed: 'Compressed', warning: 'Warning' };
+        box.innerHTML =
+          `<div>• <b>Context Usage:</b> ${ctx.usage_percent}% (~${ctx.estimated_tokens} / ${ctx.usable_budget} tokens) — <b>${stateLabels[ctx.state] || ctx.state}</b></div>` +
+          `<div>• <b>Model:</b> ${ctx.model} (${ctx.provider})</div>` +
+          `<div>• <b>Lịch sử:</b> ${ctx.working_messages} working / ${ctx.total_messages} gốc • <b>Đã nén:</b> ${ctx.compressions_count} lần (${ctx.compressed_turns_total} tin)</div>` +
+          `<div>• <b>Episodic Memory:</b> ${ctx.episodic_count} sự kiện • <b>Working Memory:</b> ${ctx.working_memory_status}</div>` +
+          (ctx.last_compressed_at ? `<div>• <b>Nén gần nhất:</b> ${ctx.last_compressed_at.replace('T', ' ').slice(0, 19)}</div>` : '');
+        applyContextBadge(ctx);
+      }
+      if (sbox && sumData) {
+        sbox.textContent = (sumData.rendered && sumData.rendered.trim()) ? sumData.rendered : 'Chưa có bản tóm tắt (ngữ cảnh đang ở mức nhẹ).';
+      }
+      if (rb && sumData) {
+        rb.style.display = sumData.rollback_available ? 'inline-block' : 'none';
+      }
+    }
+
+    function openContextModal() {
+      document.getElementById('ctx-modal').style.display = 'flex';
+      const sid = (typeof currentSessionId !== 'undefined' && currentSessionId) ? `?session_id=${encodeURIComponent(currentSessionId)}` : '';
+      Promise.all([
+        fetch('/api/context/status' + sid).then(r => r.json()).catch(()=>({})),
+        fetch('/api/context/summary' + sid).then(r => r.json()).catch(()=>({}))
+      ]).then(([st, sm]) => renderContextModalData(st.context, sm));
+    }
+
+    function closeContextModal(e, force=false) {
+      if (force || (e && e.target && e.target.id === 'ctx-modal')) {
+        document.getElementById('ctx-modal').style.display = 'none';
+      }
+    }
+
+    function triggerManualCompress() {
+      const sid = (typeof currentSessionId !== 'undefined' && currentSessionId) ? currentSessionId : null;
+      fetch('/api/context/compress', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({session_id: sid})
+      }).then(r => r.json()).then(d => {
+        openContextModal();
+      }).catch(()=>{});
+    }
+
+    function triggerContextRollback() {
+      const sid = (typeof currentSessionId !== 'undefined' && currentSessionId) ? currentSessionId : null;
+      fetch('/api/context/rollback', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({session_id: sid})
+      }).then(r => r.json()).then(() => openContextModal()).catch(()=>{});
+    }
+    setTimeout(refreshContextBadge, 800);
 
     // Auto-expand textarea
     function adjustInputHeight() {
@@ -2809,8 +2912,13 @@ def _prepare_chat_turn(data):
     elif not active_parts:
         active_parts.append({"text": "Hãy phân tích nội dung này."})
 
+    core.context_engine.ensure_session_v2(session)
     turn_messages = []
     sess_summary = (session.get("session_summary") or "").strip()
+    if not sess_summary:
+        sess_summary = core._ce.render_structured_summary(
+            (session.get("context_v2") or {}).get("current_summary")
+        )
     if sess_summary:
         turn_messages.append({
             "role": "user",
@@ -2874,15 +2982,28 @@ def _commit_chat_turn(session, user_text, img_list, att_name, result):
                 model_hist_text = f"{final_reply}\n\n[Bộ nhớ thao tác vừa chạy: {memo}]"
 
         gem_hist.append({"role": "model", "parts": [{"text": model_hist_text}]})
-        if len(gem_hist) > 24:
-            dropped = gem_hist[:-20]
-            gem_hist = gem_hist[-20:]
-            target["session_summary"] = core.memory_compactor.compact(
-                target.get("session_summary", ""),
-                dropped,
-                max_chars=1800
-            )
         target["gemini_history"] = gem_hist
+
+        try:
+            _pid = core.get_active_provider()
+            _mod = (core.PROVIDERS.get(_pid, {}).get("models") or [""])[0]
+            core.context_engine.record_turn(
+                target,
+                user_text,
+                final_reply,
+                steps=steps,
+                model_name=_mod,
+                provider_id=_pid,
+            )
+        except Exception:
+            if len(gem_hist) > 24:
+                dropped = gem_hist[:-20]
+                target["gemini_history"] = gem_hist[-20:]
+                target["session_summary"] = core.memory_compactor.compact(
+                    target.get("session_summary", ""),
+                    dropped,
+                    max_chars=1800
+                )
 
         ui_messages = target.get("messages", [])
         ui_user_msg = {
@@ -3217,6 +3338,31 @@ class AgentHandler(BaseHTTPRequestHandler):
             self._send_json(session_manager.list_sessions())
         elif self.path == "/api/session/active":
             self._send_json(session_manager.get_session())
+        elif self.path.startswith("/api/context/status"):
+            from urllib.parse import urlparse, parse_qs
+            qs = parse_qs(urlparse(self.path).query)
+            sid = (qs.get("session_id") or [""])[0] or None
+            sess = session_manager.get_session(sid)
+            _pid = core.get_active_provider()
+            _mod = (core.PROVIDERS.get(_pid, {}).get("models") or [""])[0]
+            self._send_json({"ok": True, "context": core.context_engine.get_ui_status(sess, model_name=_mod, provider_id=_pid)})
+        elif self.path.startswith("/api/context/summary"):
+            from urllib.parse import urlparse, parse_qs
+            qs = parse_qs(urlparse(self.path).query)
+            sid = (qs.get("session_id") or [""])[0] or None
+            sess = session_manager.get_session(sid)
+            core.context_engine.ensure_session_v2(sess)
+            ctx = sess.get("context_v2") or {}
+            summ = core.context_engine.redact_summary(ctx.get("current_summary") or {})
+            rendered = core._ce.render_structured_summary(summ)
+            self._send_json({
+                "ok": True,
+                "summary": summ,
+                "rendered": rendered,
+                "checksum": ctx.get("checksum", ""),
+                "schema_version": ctx.get("schema_version", 2),
+                "rollback_available": len(ctx.get("compression_history") or []) > 0,
+            })
         elif self.path == "/api/agy/conversations":
             convs = agy_handoff.list_conversations(limit=15) if agy_handoff else []
             self._send_json({"ok": True, "conversations": convs})
@@ -3309,6 +3455,30 @@ class AgentHandler(BaseHTTPRequestHandler):
         if self.path == "/api/clear":
             session_manager.clear_active(data.get("session_id"))
             self._send_json({"status": "cleared"})
+
+        elif self.path == "/api/context/compress":
+            sid = data.get("session_id") or None
+            with session_manager._lock:
+                sess = session_manager.get_session(sid)
+                _pid = core.get_active_provider()
+                _mod = (core.PROVIDERS.get(_pid, {}).get("models") or [""])[0]
+                res = core.context_engine.compress_session(sess, model_name=_mod, provider_id=_pid, force=True)
+                if res.get("compressed"):
+                    session_manager.save_session(sess)
+                st = core.context_engine.get_ui_status(sess, model_name=_mod, provider_id=_pid)
+            self._send_json({"ok": True, "result": res, "context": st})
+
+        elif self.path == "/api/context/rollback":
+            sid = data.get("session_id") or None
+            with session_manager._lock:
+                sess = session_manager.get_session(sid)
+                res = core.context_engine.rollback_last_summary(sess)
+                if res.get("ok"):
+                    session_manager.save_session(sess)
+                _pid = core.get_active_provider()
+                _mod = (core.PROVIDERS.get(_pid, {}).get("models") or [""])[0]
+                st = core.context_engine.get_ui_status(sess, model_name=_mod, provider_id=_pid)
+            self._send_json({"ok": bool(res.get("ok")), "result": res, "context": st})
 
         elif self.path == "/api/tts_stop":
             try:
@@ -3542,7 +3712,7 @@ if __name__ == "__main__":
                 sys.exit(0)
             sys.stdout.flush()
             sys.stderr.flush()
-            log_path = os.path.expanduser("~/AIAgent/web_agent.log")
+            log_path = os.path.join(_THIS_DIR, "web_agent.log")
             os.makedirs(os.path.dirname(log_path), exist_ok=True)
             si = open(os.devnull, 'r')
             so = open(log_path, 'a+')

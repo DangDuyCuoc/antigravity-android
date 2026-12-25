@@ -77,6 +77,7 @@ os.makedirs(FILE_BACKUPS_DIR, exist_ok=True)
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 import autonomous_engine as _ae
+import context_engine as _ce
 
 secret_redactor = _ae.SecretRedactor()
 permission_manager = _ae.PermissionManager()
@@ -86,6 +87,7 @@ project_inspector = _ae.ProjectInspector()
 git_checkpoint = _ae.GitCheckpointManager(AI_DIR)
 memory_compactor = _ae.SessionMemoryCompactor()
 grounding_validator = _ae.GroundingValidator()
+context_engine = _ce.ContextEngine(AI_DIR, redactor=secret_redactor)
 env_inspector = None  # khởi tạo sau khi get_user_profile() được định nghĩa
 
 DEFAULT_CMD_TIMEOUT = 600   # 10 phút mặc định (không còn timeout 30s!)
@@ -825,6 +827,13 @@ Xưng "{address_me}", gọi "{address_user}". Ngắn gọn, dứt khoát, tự n
         + load_lessons_text()
         + _TOOLKIT_NOTE
         + _load_relevant_playbook(messages_payload)
+        + (
+            context_engine.retrieve_relevant_memory(
+                _extract_last_user_text(messages_payload or []),
+                max_chars=1000
+            ).get("prompt_block", "")
+            if messages_payload else ""
+        )
         + (
             "\n\n[CHẾ ĐỘ CODE PRO]: Suy luận sâu từng bước, temperature thấp, đọc đủ ngữ cảnh trước khi sửa, sửa tối thiểu và kiểm chứng thực tế."
             if get_agent_mode() == "pro" else ""
@@ -3110,6 +3119,7 @@ def run_agent_turn(turn_messages, emit=None, cancel_event=None, max_turns=MAX_TO
     was_cancelled = False
     auto_continues_used = 0
     seen_tool_calls = {}
+    read_cache = {}
     last_user_text = _extract_last_user_text(turn_messages)
     _auto_learn_from_user(last_user_text)
 
@@ -3145,6 +3155,13 @@ def run_agent_turn(turn_messages, emit=None, cancel_event=None, max_turns=MAX_TO
             was_cancelled = True
             break
 
+        _active_pid = get_active_provider()
+        _active_mod = (PROVIDERS.get(_active_pid, {}).get("models") or [""])[0]
+        turn_messages, _ctx_usage = context_engine.prepare_payload_for_model(
+            turn_messages,
+            model_name=_active_mod,
+            provider_id=_active_pid,
+        )
         resp = call_gemini(turn_messages, use_tools=True, emit=_emit, cancel_event=cancel_event, turn=turn)
         if resp and resp.get("cancelled"):
             was_cancelled = True
@@ -3267,7 +3284,11 @@ def run_agent_turn(turn_messages, emit=None, cancel_event=None, max_turns=MAX_TO
                     sig = (tname, json.dumps(targs, sort_keys=True, ensure_ascii=False))
                     seen_tool_calls[sig] = seen_tool_calls.get(sig, 0) + 1
                     t0 = time.time()
-                    if seen_tool_calls[sig] >= (2 if tname in ("read_file", "grep_search", "list_dir", "web_search") else 3):
+                    _is_ro_tool = tname in ("read_file", "grep_search", "list_dir", "find_files")
+                    if _is_ro_tool and sig in read_cache and seen_tool_calls[sig] == 2:
+                        tool_res = dict(read_cache[sig]) if isinstance(read_cache[sig], dict) else {"result": read_cache[sig]}
+                        tool_res["_cached_note"] = "Kết quả hợp lệ vừa đọc ở bước trước (không cần đọc lại cùng phạm vi)."
+                    elif seen_tool_calls[sig] >= (2 if tname in ("read_file", "grep_search", "list_dir", "web_search") else 3):
                         tool_res = {
                             "error": f"LOOP_GUARD: Công cụ '{tname}' với cùng tham số đã bị gọi lặp lại {seen_tool_calls[sig]} lần. Dừng lặp và đổi phương án hoặc kết luận từ dữ liệu đã có.",
                             "loop_blocked": True
@@ -3281,6 +3302,10 @@ def run_agent_turn(turn_messages, emit=None, cancel_event=None, max_turns=MAX_TO
                             cancel_event=cancel_event,
                             session_id=session_id
                         )
+                        if _is_ro_tool and isinstance(tool_res, dict) and not tool_res.get("error"):
+                            read_cache[sig] = tool_res
+                        elif tname in ("edit_file", "write_file", "run_command"):
+                            read_cache.clear()
                     step_elapsed = round(time.time() - t0, 1)
                     status, exit_code, c_flag = _classify_status(tool_res, tname, targs)
                     if c_flag:
