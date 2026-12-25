@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/data/user/0/com.agy/files/usr/bin/python3
 # -*- coding: utf-8 -*-
 """
 FREE AI PRO MAX V3 — Runtime Package Initializer.
@@ -23,8 +23,12 @@ from .self_repair import SelfRepairEngine
 from .research import ResearchEngine
 from .health_monitor import HealthMonitor
 from .chat_orchestrator import ChatOrchestrator
+from .project_intel import ProjectIntelligence
+from .workspace_guard import WorkspaceGuard
+from .knowledge_eval import KnowledgeAndEvalStore
+from .dual_brain import DualBrainOrchestrator
 
-VERSION = "3.0.0"
+VERSION = "3.5.0-plus"
 
 
 class ProMaxRuntime:
@@ -67,6 +71,10 @@ class ProMaxRuntime:
         self.self_repair = SelfRepairEngine(base_dir, self.permission, audit=self.audit, external_redactor=ext_redactor)
         self.research = ResearchEngine(core_module=core_module, store=self.store)
         self.health = HealthMonitor(self)
+        self.project_intel = ProjectIntelligence(os.path.join(self.pro_dir, "project_index.json"))
+        self.workspace = WorkspaceGuard(os.path.join(self.pro_dir, "staging"))
+        self.kg_eval = KnowledgeAndEvalStore(os.path.join(self.pro_dir, "tasks.db"), external_redactor=ext_redactor)
+        self.dual_brain = DualBrainOrchestrator(self, max_replans=2)
         self.chat_orchestrator = ChatOrchestrator(self)
 
         # Đăng ký handlers cho research & health_check
@@ -132,7 +140,7 @@ class ProMaxRuntime:
         last_err = failed_list[0].get("error", "") if failed_list else ""
         return {
             "version": VERSION,
-            "name": "FREE AI PRO MAX V3",
+            "name": "FREE AI PRO MAX+",
             "running": self._started,
             "autonomy_mode": self.permission.mode,
             "active_provider": active_provider,
@@ -148,4 +156,6 @@ class ProMaxRuntime:
             "last_recovery": self.recovery.last_recovery_info,
             "last_error": last_err,
             "router": rstat,
+            "knowledge_graph": self.kg_eval.kg_stats(),
+            "evaluation": self.kg_eval.get_eval_metrics(limit=50),
         }

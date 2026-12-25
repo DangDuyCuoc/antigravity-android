@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/data/user/0/com.agy/files/usr/bin/python3
 # -*- coding: utf-8 -*-
 """
 Health Monitor for Free AI Pro Max V3.
@@ -112,3 +112,43 @@ class HealthMonitor:
         if rt.event_bus:
             rt.event_bus.publish("system_health", {"ok": overall_ok, "ram_available_mb": avail_mb})
         return report
+
+    def verify_live_ui(self, base_url="http://127.0.0.1:5050"):
+        """
+        Visual / HTTP / SSE Verification trung thực:
+        - Kiểm tra thật HTTP `/`, DOM chat/composer, `/status`, `/api/context/status`, `/api/pro-max/status`, SSE `/api/pro-max/events`.
+        - Ghi rõ `visual_screenshot_captured: False` khi môi trường Android CLI không có headless browser (không bịa).
+        """
+        import json
+        import urllib.request
+
+        results = {}
+        try:
+            html = urllib.request.urlopen(base_url + "/", timeout=5).read().decode("utf-8", errors="ignore")
+            results["ui_html"] = {"ok": ("id=\"chat-box\"" in html and "id=\"user-input\"" in html), "bytes": len(html)}
+        except Exception as ex:
+            results["ui_html"] = {"ok": False, "error": str(ex)[:120]}
+
+        for ep in ("/status", "/api/context/status", "/api/pro-max/status"):
+            try:
+                raw = urllib.request.urlopen(base_url + ep, timeout=5).read().decode("utf-8", errors="ignore")
+                j = json.loads(raw)
+                results[ep] = {"ok": isinstance(j, dict)}
+            except Exception as ex:
+                results[ep] = {"ok": False, "error": str(ex)[:120]}
+
+        try:
+            with urllib.request.urlopen(base_url + "/api/pro-max/events", timeout=4) as sse:
+                first_line = sse.readline().decode("utf-8", errors="ignore").strip()
+                results["sse_events"] = {"ok": first_line.startswith("data:"), "sample": first_line[:90]}
+        except Exception as ex:
+            results["sse_events"] = {"ok": False, "error": str(ex)[:120]}
+
+        all_ok = all(v.get("ok") for v in results.values())
+        return {
+            "ok": all_ok,
+            "base_url": base_url,
+            "visual_screenshot_captured": False,
+            "note": "Đã xác minh HTTP/DOM/API/SSE thực tế; chưa chụp ảnh màn hình vì không có headless browser trong sandbox Android.",
+            "checks": results,
+        }

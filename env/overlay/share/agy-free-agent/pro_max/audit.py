@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/data/user/0/com.agy/files/usr/bin/python3
 # -*- coding: utf-8 -*-
 """
 Audit Log (with secret redaction & file rotation) + SSE Event Bus for Pro Max V3.

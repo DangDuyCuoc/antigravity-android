@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/data/user/0/com.agy/files/usr/bin/python3
 # -*- coding: utf-8 -*-
 """
 Persistent Task Scheduler for Free AI Pro Max V3.
@@ -97,14 +97,16 @@ class TaskScheduler:
 
             kind = sch.get("kind", "one_time")
             interval = float(sch.get("interval_sec") or 0)
+            misfired = (now - float(sch.get("next_run_at") or now)) > max(interval, 60.0) if interval > 0 else False
             if kind == "recurring" and interval > 0:
+                # Misfire coalescing: nếu Android ngủ/dừng lâu quá nhiều chu kỳ, chỉ chạy gom 1 lần và đặt mốc mới từ hiện tại
                 self.store.mark_schedule_triggered(sch["id"], t["id"], disable=False, next_run_at=now + interval)
             else:
                 self.store.mark_schedule_triggered(sch["id"], t["id"], disable=True)
 
             if self.audit:
-                self.audit.log("schedule_triggered", task_id=t["id"], details={"schedule_id": sch["id"], "kind": kind})
-            triggered.append({"schedule_id": sch["id"], "task_id": t["id"]})
+                self.audit.log("schedule_triggered", task_id=t["id"], details={"schedule_id": sch["id"], "kind": kind, "misfire_coalesced": misfired})
+            triggered.append({"schedule_id": sch["id"], "task_id": t["id"], "misfire_coalesced": misfired})
         return triggered
 
     def add_schedule(self, name, kind, task_template, run_at=0, interval_sec=0, condition=None, depends_on_task_id=""):
