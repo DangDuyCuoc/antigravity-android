@@ -23,6 +23,7 @@ PORT = int(os.environ.get("AGY_FREE_PORT", "5050"))
 CORE_FILES = (
     "web_agent.py",
     "agent_core.py",
+    "context_engine.py",
     "autonomous_engine.py",
     "agy_handoff.py",
     "agent.py",
