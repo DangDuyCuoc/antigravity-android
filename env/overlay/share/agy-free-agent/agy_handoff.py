@@ -115,16 +115,42 @@ def _load_real_titles(brain_dir):
     return titles
 
 
+def _load_subagent_ids(brain_dir):
+    """Nhận diện các phiên con (subagent như image-generator) trong agyhub_summaries_proto.pb để không hiện thành đoạn chat lẻ."""
+    sub_ids = set()
+    app_dir = os.path.dirname(os.path.abspath(brain_dir))
+    pb_path = os.path.join(app_dir, "agyhub_summaries_proto.pb")
+    if not os.path.isfile(pb_path):
+        return sub_ids
+    try:
+        raw = open(pb_path, "rb").read()
+        # Mỗi subagent có cấu trúc trong proto chứa UUID của chính nó theo sau bởi tên subagent + parent UUID (*$<parent_uuid>)
+        for m in re.finditer(rb"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})", raw):
+            cid = m.group(1).decode("ascii")
+            window = raw[m.end():m.end() + 260]
+            if b"\n\x0fimage-generator" in window or b"*$" in window[:200]:
+                # Xác nhận không phải UUID của cha xuất hiện sau dấu *$
+                prefix_before = raw[max(0, m.start() - 4):m.start()]
+                if b"*$" not in prefix_before and b"2$" not in prefix_before:
+                    sub_ids.add(cid)
+    except Exception:
+        pass
+    return sub_ids
+
+
 def list_conversations(limit=12):
     brain = get_brain_dir()
     if not os.path.isdir(brain):
         return []
 
     real_titles = _load_real_titles(brain)
+    subagent_ids = _load_subagent_ids(brain)
     items = []
     try:
         for cid in os.listdir(brain):
             if cid.startswith(".") or cid == "tempmediaStorage":
+                continue
+            if cid in subagent_ids and cid not in real_titles:
                 continue
             conv_dir = os.path.join(brain, cid)
             if not os.path.isdir(conv_dir):
