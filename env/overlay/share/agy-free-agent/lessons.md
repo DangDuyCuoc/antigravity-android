@@ -31,3 +31,11 @@
 - Khi trả lời Chú Cuội, không dùng blockquote `>` hoặc các khung viền/khung code bao bên ngoài toàn bộ nội dung phản hồi.
 - Tuyệt đối không dùng blockquote '>' hoặc khung viền bọc bên ngoài phản hồi của AI.
 - Không dùng blockquote `>`, không dùng khung code ` ``` ` bao quanh nội dung trả lời, viết dạng văn bản thuần hoàn toàn.
+
+## Kinh nghiệm thực chiến CI / Android NDK / Rust / GitHub Actions (đã xác minh)
+- Android NDK + Meson/FFmpeg: KHÔNG đặt khoảng trắng (`--target=... --sysroot=...`) trong `CC`/`CXX`; luôn dùng wrapper `${TRIPLE}${API}-clang` và `${TRIPLE}${API}-clang++` trong `$TOOLCHAIN/bin/`, giữ `-Wl,-z,max-page-size=16384` cho Android 15+, cài đủ `python3-jinja2` khi build `libplacebo`.
+- Rust + UniFFI trên CI: lỗi `rust-lld: unable to find library -l<name>` ở bước `uniffiBindings` là do host Linux thiếu gói `-dev` (đọc `build.rs` rồi cài `libarchive-dev`, `liblzma-dev`... trên Ubuntu runner).
+- GitHub Actions API tải log/artifact bị `HTTP 401`: do giữ header `Authorization: Bearer` khi follow `302` sang Azure Blob Storage — phải bắt `302 Location` rồi tải URL mới không kèm `Authorization`, hoặc dùng thẳng `pro_max/ci_healer.py` / `gh-watch-apk`.
+- Lỗi CI luôn tìm lỗi gốc ĐẦU TIÊN (`ERROR:`, `error[E...]`, `unable to find library`), không dừng ở dòng `exit code 1`; dùng `$GITHUB_TOKEN` có sẵn trong shell, không mở `secrets.vault`.
+- Android `/storage/emulated/0` mount `noexec`: luôn chạy `bash ./gradlew`, `bash ./script.sh`, `python3 script.py`; subprocess trên Android luôn dùng `executable=shutil.which("sh") or "/system/bin/sh"`; Git đặt `GIT_CONFIG_NOSYSTEM=1` + `safe.directory`.
+- Phân tích dự án luôn Docs-First (`README.md`, `AGENTS.md` trước qua `inspect_project`); build APK xong bắt buộc xác minh độc lập ZIP/CRC, `aapt2 dump badging`, chữ ký v1/v2/v3 và kiểm tra các `.so` trong `lib/<abi>/` trước khi báo hoàn thành.
