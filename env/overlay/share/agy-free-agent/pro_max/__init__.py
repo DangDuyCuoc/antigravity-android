@@ -31,7 +31,7 @@ from .workspace_auth import WorkspaceAuthorizer
 from .universal_engine import UniversalAgentOrchestrator
 from .ci_healer import CISelfHealer
 
-VERSION = "3.6.1"
+VERSION = "3.6.2"
 
 
 class ProMaxRuntime:

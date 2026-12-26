@@ -14,6 +14,7 @@ Features:
 """
 
 import os
+import re
 import sys
 import time
 import json
@@ -385,113 +386,124 @@ HTML_PAGE = r"""<!DOCTYPE html>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>AI Agent</title>
   <link rel="manifest" href="/manifest.json">
-  <meta name="theme-color" content="#0d0d0e">
+  <meta name="theme-color" content="#121314">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Antigravity Free">
   <link rel="apple-touch-icon" href="/icon-192.png">
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif; }
-    body { background-color: #0d0d0e; color: #e4e4e7; display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
+    body { background-color: #121314; color: #c4c7ce; display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; -webkit-font-smoothing: antialiased; }
 
     /* Top Header — Antigravity exact layout */
-    header { background-color: #0d0d0e; padding: 10px 14px; height: 50px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,0.06); z-index: 10; flex-shrink: 0; }
+    header { background-color: #121314; padding: 8px 14px; height: 48px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,0.06); z-index: 10; flex-shrink: 0; }
     .header-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; padding-right: 8px; }
-    .menu-btn { background: none; border: none; color: #e4e4e7; cursor: pointer; padding: 4px; display: flex; align-items: center; gap: 9px; border-radius: 8px; min-width: 0; max-width: 100%; }
-    .menu-btn:active { background: rgba(255,255,255,0.08); }
-    .agy-logo-svg { width: 22px; height: 22px; display: block; flex-shrink: 0; }
-    .active-chat-title { font-size: 0.92rem; font-weight: 500; color: #e4e4e7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .menu-btn { background: none; border: none; color: #cfd3da; cursor: pointer; padding: 4px; display: flex; align-items: center; gap: 8px; border-radius: 8px; min-width: 0; max-width: 100%; }
+    .menu-btn:active { background: rgba(255,255,255,0.06); }
+    .agy-logo-svg { width: 20px; height: 20px; display: block; flex-shrink: 0; }
+    .active-chat-title { font-size: 0.87rem; font-weight: 500; color: #cfd3da; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
     .header-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
-    .icon-btn { background: none; border: none; color: #a1a1aa; width: 34px; height: 34px; border-radius: 8px; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: background 0.15s, color 0.15s; }
-    .icon-btn:active { background: rgba(255,255,255,0.08); color: #f4f4f5; }
-    .icon-btn svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .icon-btn { background: none; border: none; color: #8b909a; width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: background 0.15s, color 0.15s; }
+    .icon-btn:active { background: rgba(255,255,255,0.06); color: #dcdfe6; }
+    .icon-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
     .clear-btn { display: none; }
 
     /* Auto Handoff Banner */
-    #agy-handoff-banner { display: none; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 12px; background: #141417; border-bottom: 1px solid rgba(255,255,255,0.07); font-size: 0.78rem; color: #a1a1aa; flex-shrink: 0; }
+    #agy-handoff-banner { display: none; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 14px; background: #161719; border-bottom: 1px solid rgba(255,255,255,0.06); font-size: 0.76rem; color: #8b909a; flex-shrink: 0; }
     .handoff-banner-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .handoff-banner-text strong { color: #e4e4e7; font-weight: 600; }
-    .handoff-banner-btn { background: #27272a; color: #f4f4f5; border: 1px solid #3f3f46; border-radius: 8px; padding: 4px 10px; font-size: 0.74rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
-    .handoff-banner-btn:active { background: #3f3f46; }
-    .handoff-banner-close { background: none; border: none; color: #71717a; font-size: 0.9rem; padding: 2px 5px; cursor: pointer; }
+    .handoff-banner-text strong { color: #d8dbe2; font-weight: 600; }
+    .handoff-banner-btn { background: #222428; color: #d8dbe2; border: 1px solid rgba(255,255,255,0.1); border-radius: 7px; padding: 4px 10px; font-size: 0.73rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+    .handoff-banner-btn:active { background: #2b2e33; }
+    .handoff-banner-close { background: none; border: none; color: #6f747e; font-size: 0.88rem; padding: 2px 5px; cursor: pointer; }
 
     /* Circular Progress Ring (inside bottom model selector) */
     .quota-badge { display: inline-flex; align-items: center; gap: 6px; background: transparent; padding: 4px 8px; border-radius: 10px; border: 1px solid transparent; cursor: pointer; user-select: none; max-width: 190px; transition: background 0.15s; }
-    .quota-badge:active { background: rgba(255,255,255,0.08); }
-    .ring-svg { width: 16px; height: 16px; transform: rotate(-90deg); flex-shrink: 0; }
-    .ring-bg { fill: none; stroke: #27272a; stroke-width: 3.5; }
+    .quota-badge:active { background: rgba(255,255,255,0.06); }
+    .ring-svg { width: 15px; height: 15px; transform: rotate(-90deg); flex-shrink: 0; }
+    .ring-bg { fill: none; stroke: #26282d; stroke-width: 3.5; }
     .ring-val { fill: none; stroke-width: 3.5; stroke-linecap: round; stroke-dasharray: 81.68; stroke-dashoffset: 0; transition: stroke-dashoffset 0.4s ease, stroke 0.4s ease; }
-    .model-name { font-size: 0.82rem; color: #a1a1aa; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .model-caret { color: #71717a; font-size: 0.7rem; flex-shrink: 0; }
+    .model-name { font-size: 0.78rem; color: #8b909a; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .model-caret { color: #6f747e; font-size: 0.68rem; flex-shrink: 0; }
 
     /* Sliding Sidebar Drawer — Antigravity Conversations style */
-    .sidebar-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.65); z-index: 1000; backdrop-filter: blur(2px); }
+    .sidebar-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.62); z-index: 1000; backdrop-filter: blur(2px); }
     .sidebar-overlay.open { display: block; }
-    .sidebar { position: fixed; top: 0; bottom: 0; left: 0; width: 300px; max-width: 86vw; background: #0d0d0e; border-right: 1px solid #27272a; z-index: 1001; transform: translateX(-100%); transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1); display: flex; flex-direction: column; }
+    .sidebar { position: fixed; top: 0; bottom: 0; left: 0; width: 295px; max-width: 85vw; background: #121314; border-right: 1px solid rgba(255,255,255,0.07); z-index: 1001; transform: translateX(-100%); transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1); display: flex; flex-direction: column; }
     .sidebar.open { transform: translateX(0); }
-    .sidebar-header { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border-bottom: 1px solid rgba(255,255,255,0.06); }
-    .sidebar-title { font-weight: 600; color: #e4e4e7; font-size: 0.9rem; display: flex; align-items: center; gap: 8px; }
-    .sidebar-close { background: none; border: none; color: #71717a; font-size: 1.15rem; cursor: pointer; padding: 4px 6px; border-radius: 6px; }
-    .sidebar-close:active { color: #f4f4f5; background: #18181b; }
-    .sidebar-sec-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 6px; font-size: 0.75rem; font-weight: 600; color: #71717a; letter-spacing: 0.2px; }
-    .sidebar-plus-btn { background: none; border: none; color: #a1a1aa; font-size: 1.1rem; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
-    .sidebar-plus-btn:active { background: #18181b; color: #f4f4f5; }
+    .sidebar-header { display: flex; align-items: center; justify-content: space-between; padding: 11px 14px; border-bottom: 1px solid rgba(255,255,255,0.06); }
+    .sidebar-title { font-weight: 600; color: #d8dbe2; font-size: 0.86rem; display: flex; align-items: center; gap: 8px; }
+    .sidebar-close { background: none; border: none; color: #6f747e; font-size: 1.1rem; cursor: pointer; padding: 4px 6px; border-radius: 6px; }
+    .sidebar-close:active { color: #dcdfe6; background: #1c1d20; }
+    .sidebar-sec-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px 5px; font-size: 0.72rem; font-weight: 600; color: #6f747e; letter-spacing: 0.2px; }
+    .sidebar-plus-btn { background: none; border: none; color: #8b909a; font-size: 1.05rem; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
+    .sidebar-plus-btn:active { background: #1c1d20; color: #dcdfe6; }
     .new-chat-btn { display: none; }
     .sessions-list { flex: 1; overflow-y: auto; padding: 2px 8px 16px; display: flex; flex-direction: column; gap: 2px; }
     .agy-sidebar-list { padding: 2px 8px 6px; display: flex; flex-direction: column; gap: 2px; max-height: 36vh; overflow-y: auto; border-bottom: 1px solid rgba(255,255,255,0.06); }
-    .session-item { display: flex; align-items: center; justify-content: space-between; padding: 9px 10px; border-radius: 8px; background: transparent; border: 1px solid transparent; cursor: pointer; transition: background 0.15s; -webkit-user-select: none; user-select: none; }
-    .session-item:active { background: #18181b; }
-    .session-item.active { background: #18181b; }
+    .session-item { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border-radius: 8px; background: transparent; border: 1px solid transparent; cursor: pointer; transition: background 0.15s; -webkit-user-select: none; user-select: none; }
+    .session-item:active { background: #1a1b1e; }
+    .session-item.active { background: #1c1e22; }
     .session-info { flex: 1; min-width: 0; padding-right: 6px; }
-    .session-title { font-size: 0.86rem; color: #d4d4d8; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .session-item.active .session-title { color: #ffffff; font-weight: 500; }
-    .session-meta { font-size: 0.7rem; color: #71717a; margin-top: 2px; }
+    .session-title { font-size: 0.82rem; color: #bcc0c8; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .session-item.active .session-title { color: #e2e5ec; font-weight: 500; }
+    .session-meta { font-size: 0.68rem; color: #6b707a; margin-top: 2px; }
     .session-actions-btns { display: flex; align-items: center; gap: 2px; }
-    .session-action-btn { background: none; border: none; font-size: 0.8rem; padding: 4px 5px; cursor: pointer; border-radius: 6px; opacity: 0.65; color: #a1a1aa; }
-    .session-action-btn:active { opacity: 1; background: #27272a; }
+    .session-action-btn { background: none; border: none; font-size: 0.78rem; padding: 4px 5px; cursor: pointer; border-radius: 6px; opacity: 0.65; color: #8b909a; }
+    .session-action-btn:active { opacity: 1; background: #26282d; }
 
-    /* Chat Area — Antigravity clean flat layout */
-    #chat-box { flex: 1; overflow-y: auto; padding: 14px 14px 10px; display: flex; flex-direction: column; gap: 14px; }
-    .msg { max-width: 100%; font-size: 0.93rem; line-height: 1.56; word-wrap: break-word; }
-    .msg.user { align-self: flex-end; background-color: #1e1e22; color: #f4f4f5; padding: 10px 14px; border-radius: 16px; border: 1px solid #2c2c32; max-width: 86%; }
-    .msg.bot { align-self: flex-start; background-color: transparent; color: #e4e4e7; padding: 2px 2px; border: none; width: 100%; }
-    .msg-img { max-width: 100%; border-radius: 10px; margin-bottom: 8px; display: block; max-height: 220px; object-fit: contain; background: #000; cursor: zoom-in; }
+    /* Chat Area — Antigravity exact margins, spacing & warm obsidian palette */
+    #chat-box { flex: 1; overflow-y: auto; padding: 14px 16px 14px; display: flex; flex-direction: column; gap: 16px; }
+    .msg { max-width: 100%; width: 100%; font-size: 0.87rem; line-height: 1.65; word-wrap: break-word; overflow-wrap: anywhere; }
+    .msg.user { align-self: stretch; width: 100%; max-width: 100%; background-color: #1a1b1d; color: #cfd3da; padding: 11px 14px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.08); }
+    .msg.bot { align-self: stretch; background-color: transparent; color: #c4c7ce; padding: 2px 0; border: none; width: 100%; }
+    .msg-img { max-width: 100%; border-radius: 10px; margin-bottom: 8px; display: block; max-height: 220px; object-fit: contain; background: #0d0e10; cursor: zoom-in; }
     #img-lightbox { display: none; position: fixed; inset: 0; z-index: 3000; background: rgba(0,0,0,0.93); backdrop-filter: blur(4px); align-items: center; justify-content: center; padding: 14px; }
     #img-lightbox.open { display: flex; }
     #img-lightbox img { max-width: 96vw; max-height: 88vh; object-fit: contain; border-radius: 10px; box-shadow: 0 12px 40px rgba(0,0,0,0.8); }
-    #img-lightbox-close { position: fixed; top: 16px; right: 16px; width: 38px; height: 38px; border-radius: 50%; border: 1px solid #3f3f46; background: rgba(24,24,27,0.88); color: #f4f4f5; font-size: 1.15rem; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+    #img-lightbox-close { position: fixed; top: 16px; right: 16px; width: 38px; height: 38px; border-radius: 50%; border: 1px solid #3a3d45; background: rgba(24,25,28,0.88); color: #dcdfe6; font-size: 1.15rem; cursor: pointer; display: flex; align-items: center; justify-content: center; }
 
-    .msg-content p { margin-bottom: 8px; }
+    .msg-content p { margin-bottom: 10px; color: #c4c7ce; }
     .msg-content p:last-child { margin-bottom: 0; }
-    .msg-content h1, .msg-content h2, .msg-content h3 { color: #f8fafc; font-weight: 700; margin: 12px 0 6px; line-height: 1.35; }
-    .msg-content h1 { font-size: 1.12rem; color: #38bdf8; border-bottom: 1px solid #27272a; padding-bottom: 4px; }
-    .msg-content h2 { font-size: 1.02rem; color: #7dd3fc; }
-    .msg-content h3 { font-size: 0.94rem; color: #93c5fd; }
-    .msg-content b, .msg-content strong { color: #ffffff; font-weight: 650; }
-    .msg-content i, .msg-content em { color: #a1a1aa; }
-    .msg-content pre { background: #111114; border: 1px solid #27272a; padding: 10px 12px; border-radius: 10px; overflow-x: auto; margin: 8px 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; color: #e2e8f0; line-height: 1.45; }
-    .msg-content code { background: #18181d; padding: 1.5px 5px; border-radius: 5px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.83rem; color: #7dd3fc; border: 1px solid rgba(125,211,252,0.16); }
-    .msg-content pre code { background: none; padding: 0; border: none; color: #e2e8f0; }
-    .msg-content ul, .msg-content ol { margin: 4px 0 8px 18px; }
-    .msg-content li { margin-bottom: 4px; color: #d4d4d8; }
-    .msg-content li::marker { color: #38bdf8; }
-    .msg-content blockquote { border-left: 3px solid #38bdf8; background: #141418; padding: 7px 11px; margin: 8px 0; border-radius: 0 8px 8px 0; color: #cbd5e1; font-size: 0.88rem; }
-    .msg-content hr.md-hr { border: none; border-top: 1px solid #27272a; margin: 10px 0; }
-    .md-table-wrap { width: 100%; overflow-x: auto; margin: 8px 0; border-radius: 10px; border: 1px solid #27272a; background: #111114; }
-    .md-table { width: 100%; border-collapse: collapse; font-size: 0.81rem; text-align: left; }
-    .md-table thead th { background: #18181d; color: #7dd3fc; font-weight: 600; padding: 7px 10px; border-bottom: 1px solid #27272a; white-space: nowrap; }
-    .md-table tbody td { padding: 7px 10px; border-bottom: 1px solid rgba(255,255,255,0.05); color: #e4e4e7; vertical-align: top; }
-    .md-table tbody tr:nth-child(even) { background: rgba(255,255,255,0.02); }
+    .msg-content h1, .msg-content h2, .msg-content h3 { color: #dcdfe6; font-weight: 600; margin: 14px 0 8px; line-height: 1.4; }
+    .msg-content h1 { font-size: 1.02rem; border-bottom: 1px solid rgba(255,255,255,0.07); padding-bottom: 5px; }
+    .msg-content h2 { font-size: 0.94rem; }
+    .msg-content h3 { font-size: 0.89rem; }
+    .msg-content b, .msg-content strong { color: #e2e5ec; font-weight: 600; }
+    .msg-content i, .msg-content em { color: #969ba6; }
+    .msg-content pre { background: #161719; border: none; padding: 11px 13px; border-radius: 0 0 10px 10px; overflow-x: auto; margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.77rem; color: #c8d3a6; line-height: 1.55; -webkit-user-select: text; user-select: text; }
+    .msg-content code { background: rgba(255,255,255,0.055); padding: 1.5px 6px; border-radius: 5px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; color: #d9a76a; border: none; }
+    .msg-content pre code { background: none; padding: 0; border: none; color: #c8d3a6; -webkit-user-select: text; user-select: text; }
+    .code-box { background: #161719; border: 1px solid rgba(255,255,255,0.075); border-radius: 10px; margin: 10px 0; overflow: hidden; }
+    .code-box-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 12px; background: #161719; border-bottom: 1px solid rgba(255,255,255,0.06); font-size: 0.72rem; color: #7e838e; user-select: none; }
+    .code-lang { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; text-transform: lowercase; color: #7e838e; }
+    .code-copy-btn { background: transparent; color: #8b909a; border: none; border-radius: 6px; padding: 2px 6px; font-size: 0.71rem; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+    .code-copy-btn:active { background: rgba(255,255,255,0.06); color: #dcdfe6; }
+    .code-copy-btn.copied { color: #7dd3a8; }
+    .md-link { color: #72a8f5; text-decoration: none; word-break: break-all; cursor: pointer; font-weight: 500; }
+    .md-link:active { opacity: 0.75; }
+    .md-link-code { background: rgba(114,168,245,0.1); color: #8cbaf8; padding: 1.5px 6px; border-radius: 5px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; border: none; display: inline-block; text-decoration: none; }
+    .msg-content ul, .msg-content ol { margin: 8px 0 12px; padding-left: 20px; }
+    .msg-content ul ul, .msg-content ol ul, .msg-content ul ol, .msg-content ol ol { margin: 6px 0 6px; padding-left: 18px; }
+    .msg-content li { margin-bottom: 6px; color: #c4c7ce; line-height: 1.62; }
+    .msg-content li:last-child { margin-bottom: 0; }
+    .msg-content li::marker { color: #8b909a; }
+    .msg-content blockquote { border-left: 2px solid #484c56; background: rgba(255,255,255,0.025); padding: 7px 12px; margin: 9px 0; border-radius: 0 8px 8px 0; color: #a7acb7; font-size: 0.84rem; }
+    .msg-content hr.md-hr { border: none; border-top: 1px solid rgba(255,255,255,0.07); margin: 12px 0; }
+    .md-table-wrap { width: 100%; overflow-x: auto; margin: 10px 0; border-radius: 10px; border: 1px solid rgba(255,255,255,0.075); background: #161719; }
+    .md-table { width: 100%; border-collapse: collapse; font-size: 0.79rem; text-align: left; }
+    .md-table thead th { background: #1a1b1e; color: #d8dbe2; font-weight: 600; padding: 7px 10px; border-bottom: 1px solid rgba(255,255,255,0.07); white-space: nowrap; }
+    .md-table tbody td { padding: 7px 10px; border-bottom: 1px solid rgba(255,255,255,0.045); color: #c4c7ce; vertical-align: top; }
+    .md-table tbody tr:nth-child(even) { background: rgba(255,255,255,0.015); }
     .md-table tbody tr:last-child td { border-bottom: none; }
     .tts-ctrl { margin-top: 8px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.06); display: flex; align-items: center; }
-    .tts-stop-btn { background: rgba(239,68,68,0.14); color: #f87171; border: 1px solid rgba(239,68,68,0.35); border-radius: 8px; padding: 5px 11px; font-size: 0.8rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
-    .msg-footer { display: flex; justify-content: flex-end; align-items: center; gap: 6px; margin-top: 8px; }
-    .msg-copy-btn { background: transparent; color: #71717a; border: 1px solid #27272a; border-radius: 7px; padding: 3px 9px; font-size: 0.74rem; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
-    .msg-copy-btn:active { background: #18181b; color: #e4e4e7; }
-    .msg-copy-btn.copied { color: #4ade80; border-color: rgba(74,222,128,0.35); }
+    .tts-stop-btn { background: rgba(239,68,68,0.12); color: #fca5a5; border: 1px solid rgba(239,68,68,0.28); border-radius: 7px; padding: 4px 10px; font-size: 0.76rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
+    .msg-footer { display: flex; justify-content: flex-end; align-items: center; gap: 6px; margin-top: 6px; }
+    .msg-copy-btn { background: transparent; color: #6f747e; border: none; border-radius: 6px; padding: 3px 6px; font-size: 0.71rem; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+    .msg-copy-btn:active { background: rgba(255,255,255,0.06); color: #d8dbe2; }
+    .msg-copy-btn.copied { color: #7dd3a8; }
 
-    .task-plan-bar { display: none; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 12px; background: #141417; border-bottom: 1px solid #27272a; font-size: 0.8rem; color: #d4d4d8; flex-shrink: 0; }
+    .task-plan-bar { display: none; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 14px; background: #161719; border-bottom: 1px solid rgba(255,255,255,0.07); font-size: 0.77rem; color: #c4c7ce; flex-shrink: 0; }
     .task-plan-info { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; }
     .task-plan-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: #f4f4f5; }
     .task-plan-progress { color: #a1a1aa; font-weight: 600; white-space: nowrap; font-size: 0.75rem; }
@@ -499,25 +511,25 @@ HTML_PAGE = r"""<!DOCTYPE html>
     .task-resume-btn { background: #27272a; color: #f4f4f5; border: 1px solid #3f3f46; border-radius: 7px; padding: 4px 10px; font-size: 0.75rem; font-weight: 600; cursor: pointer; }
     .task-dismiss-btn { background: transparent; color: #71717a; border: none; padding: 4px 6px; font-size: 0.8rem; cursor: pointer; }
 
-    /* ============ ANTIGRAVITY LIVE TIMELINE ============ */
-    .tl-card { background: #141416; border: 1px solid #27272a; border-radius: 12px; margin-bottom: 10px; overflow: hidden; font-size: 0.81rem; }
-    .tl-card.live { border-color: #3f3f46; }
-    .tl-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; background: #18181b; cursor: pointer; user-select: none; }
-    .tl-header-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
-    .tl-pulse { width: 7px; height: 7px; border-radius: 50%; background: #3b82f6; flex-shrink: 0; animation: tl-pulse 1s infinite ease-in-out; }
-    .tl-pulse.done { background: #22c55e; animation: none; }
+    /* ============ ANTIGRAVITY LIVE TIMELINE (BORDERLESS) ============ */
+    .tl-card { background: transparent; border: none; border-radius: 0; margin-bottom: 6px; overflow: visible; font-size: 0.8rem; }
+    .tl-card.live { border-color: transparent; }
+    .tl-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 0; background: transparent; cursor: pointer; user-select: none; }
+    .tl-header-left { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; }
+    .tl-pulse { width: 6px; height: 6px; border-radius: 50%; background: #60a5fa; flex-shrink: 0; animation: tl-pulse 1s infinite ease-in-out; }
+    .tl-pulse.done { display: none; }
     .tl-pulse.cancelled { background: #f59e0b; animation: none; }
     .tl-pulse.error { background: #ef4444; animation: none; }
     @keyframes tl-pulse { 0%,100% { opacity: 0.35; transform: scale(0.85); } 50% { opacity: 1; transform: scale(1.2); } }
-    .tl-status-text { color: #d4d4d8; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.8rem; }
-    .tl-header-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
-    .tl-timer { font-family: monospace; font-size: 0.74rem; color: #a1a1aa; background: #27272a; padding: 2px 7px; border-radius: 8px; }
-    .tl-stop-btn { background: rgba(239,68,68,0.16); color: #fca5a5; border: 1px solid rgba(239,68,68,0.4); border-radius: 8px; padding: 3px 9px; font-size: 0.74rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
-    .tl-chevron { color: #71717a; font-size: 0.7rem; transition: transform 0.2s; }
+    .tl-status-text { color: #9ca3af; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.78rem; }
+    .tl-header-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .tl-timer { font-family: ui-monospace, monospace; font-size: 0.73rem; color: #71717a; background: transparent; padding: 0; border-radius: 0; }
+    .tl-stop-btn { background: rgba(239,68,68,0.14); color: #fca5a5; border: 1px solid rgba(239,68,68,0.35); border-radius: 7px; padding: 2px 8px; font-size: 0.72rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+    .tl-chevron { color: #71717a; font-size: 0.65rem; transition: transform 0.2s; }
     .tl-card.collapsed .tl-body { display: none; }
     .tl-card.collapsed .tl-chevron { transform: rotate(-90deg); }
 
-    .tl-body { padding: 6px 10px 8px 14px; border-top: 1px solid #27272a; display: flex; flex-direction: column; gap: 6px; }
+    .tl-body { padding: 6px 4px 6px 8px; border-top: none; display: flex; flex-direction: column; gap: 6px; }
     .tl-step { position: relative; padding-left: 16px; border-left: 2px solid #27272a; }
     .tl-step:last-child { border-left-color: transparent; }
     .tl-dot { position: absolute; left: -6px; top: 5px; width: 10px; height: 10px; border-radius: 50%; background: #3b82f6; border: 2px solid #141416; }
@@ -562,12 +574,12 @@ HTML_PAGE = r"""<!DOCTYPE html>
     #preview-remove { background: none; border: none; color: #f87171; font-size: 1.1rem; cursor: pointer; padding: 4px; }
 
     /* Bottom Composer — Antigravity exact 2-row rounded card */
-    .composer-wrap { padding: 6px 12px 12px; background: #0d0d0e; flex-shrink: 0; position: relative; }
-    #input-form { background-color: #161618; border: 1px solid #27272a; border-radius: 18px; padding: 10px 12px 8px; display: flex; flex-direction: column; gap: 8px; transition: border-color 0.15s; }
-    #input-form:focus-within { border-color: #3f3f46; }
+    .composer-wrap { padding: 6px 14px 12px; background: #121314; flex-shrink: 0; position: relative; }
+    #input-form { background-color: #161719; border: 1px solid rgba(255,255,255,0.09); border-radius: 16px; padding: 10px 13px 8px; display: flex; flex-direction: column; gap: 6px; transition: border-color 0.15s; }
+    #input-form:focus-within { border-color: rgba(255,255,255,0.18); }
 
-    #user-input { width: 100%; background: transparent; border: none; color: #f4f4f5; padding: 2px 2px; font-size: 0.95rem; outline: none; resize: none; line-height: 22px; height: 26px; max-height: 130px; overflow-y: hidden; font-family: inherit; scrollbar-width: none; }
-    #user-input::placeholder { color: #71717a; }
+    #user-input { width: 100%; background: transparent; border: none; color: #d8dbe2; padding: 2px 2px; font-size: 0.87rem; outline: none; resize: none; line-height: 20px; height: 24px; max-height: 120px; overflow-y: hidden; font-family: inherit; scrollbar-width: none; }
+    #user-input::placeholder { color: #757982; }
     #user-input::-webkit-scrollbar { display: none; }
 
     .composer-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
@@ -2042,21 +2054,102 @@ HTML_PAGE = r"""<!DOCTYPE html>
     }
 
     // Markdown Formatter (Antigravity-style: tables, headings, lists, blockquotes, colored code)
+    function openExternalLink(ev, url) {
+      if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+      if (!url || !/^https?:\/\//i.test(url)) return false;
+      fetch('/api/open_external', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url })
+      }).then(r => r.json()).then(d => {
+        if (!d || !d.ok) {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(url).catch(() => {});
+          }
+          alert('Không mở được trình duyệt ngoài (' + ((d && d.error) || 'cần bật Shizuku') + ').\nĐã sao chép link: ' + url);
+        }
+      }).catch(() => {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(url).catch(() => {});
+        }
+        alert('Không gọi được trình duyệt ngoài. Đã sao chép link: ' + url);
+      });
+      return false;
+    }
+
+    function copyCodeBlock(btn) {
+      const box = btn && btn.closest ? btn.closest('.code-box') : null;
+      const codeEl = box ? box.querySelector('pre code') : null;
+      const txt = codeEl ? codeEl.textContent : '';
+      if (!txt) return;
+      const markOk = () => {
+        const old = btn.textContent;
+        btn.textContent = '✅ Đã chép';
+        btn.classList.add('copied');
+        setTimeout(() => { btn.textContent = old; btn.classList.remove('copied'); }, 1500);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(markOk).catch(() => {
+          const ta = document.createElement('textarea');
+          ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+          document.body.appendChild(ta); ta.select();
+          try { document.execCommand('copy'); markOk(); } catch(e) {}
+          document.body.removeChild(ta);
+        });
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); markOk(); } catch(e) {}
+        document.body.removeChild(ta);
+      }
+    }
+
     function formatMarkdown(text) {
       if (!text) return '';
       const codeBlocks = [];
       let raw = String(text).replace(/```([a-zA-Z0-9_-]*)\n?([\s\S]*?)```/g, (m, lang, code) => {
         const idx = codeBlocks.length;
-        codeBlocks.push(`<pre><code>${escapeHtml(code.replace(/\n$/, ''))}</code></pre>`);
+        const langLbl = escapeHtml((lang || 'code').trim());
+        const cleanCode = escapeHtml(code.replace(/\n$/, ''));
+        codeBlocks.push(
+          `<div class="code-box"><div class="code-box-head"><span class="code-lang">${langLbl}</span><button type="button" class="code-copy-btn" onclick="copyCodeBlock(this)">📋 Copy</button></div><pre><code>${cleanCode}</code></pre></div>`
+        );
         return `\u0000CODEBLOCK${idx}\u0000`;
       });
 
       function renderInline(str) {
+        const tokens = [];
         let s = escapeHtml(str);
-        s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+        // 1. Markdown links [label](https://...)
+        s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (m, lbl, url) => {
+          const id = tokens.length;
+          tokens.push(`<a class="md-link" href="${url}" onclick="return openExternalLink(event, this.href)">${lbl}</a>`);
+          return `\u0000TOK${id}\u0000`;
+        });
+        // 2. Inline code `...` (nếu bên trong là URL http/https thì biến thành link mở trình duyệt ngoài luôn!)
+        s = s.replace(/`([^`]+)`/g, (m, inner) => {
+          const id = tokens.length;
+          const trimUrl = inner.trim();
+          if (/^https?:\/\/[^\s<>"')]+$/.test(trimUrl)) {
+            tokens.push(`<a class="md-link md-link-code" href="${trimUrl}" onclick="return openExternalLink(event, this.href)">${trimUrl}</a>`);
+          } else {
+            tokens.push(`<code>${inner}</code>`);
+          }
+          return `\u0000TOK${id}\u0000`;
+        });
+        // 3. Auto-linkify URL trần http:// hoặc https://
+        s = s.replace(/(https?:\/\/[^\s<>"')]+)/g, (m, url) => {
+          const cleanUrl = url.replace(/[.,;:!?]+$/, '');
+          const trail = url.slice(cleanUrl.length);
+          const id = tokens.length;
+          tokens.push(`<a class="md-link" href="${cleanUrl}" onclick="return openExternalLink(event, this.href)">${cleanUrl}</a>${trail}`);
+          return `\u0000TOK${id}\u0000`;
+        });
         s = s.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
         s = s.replace(/__([^_]+)__/g, '<b>$1</b>');
         s = s.replace(/\*([^*]+)\*/g, '<i>$1</i>');
+        s = s.replace(/\u0000TOK(\d+)\u0000/g, (m, idx) => tokens[parseInt(idx, 10)] || '');
         return s;
       }
 
@@ -2127,27 +2220,51 @@ HTML_PAGE = r"""<!DOCTYPE html>
           continue;
         }
 
-        // Unordered list
-        if (/^[\*\-•]\s+/.test(trimmed)) {
-          let ul = '<ul>';
-          while (i < lines.length && /^[\*\-•]\s+/.test(lines[i].trim())) {
-            ul += `<li>${renderInline(lines[i].trim().replace(/^[\*\-•]\s+/, ''))}</li>`;
+        // Nested Unordered / Ordered lists (giữ nguyên thụt dòng chuẩn Antigravity)
+        const listMatch = line.match(/^(\s*)(?:([\*\-•])|(\d+)\.)\s+(.*)$/);
+        if (listMatch) {
+          const stack = []; // [{ tag: 'ul'|'ol', indent: number, liOpen: boolean }]
+          let listHtml = '';
+          const closeTop = () => {
+            const top = stack.pop();
+            if (!top) return;
+            if (top.liOpen) listHtml += '</li>';
+            listHtml += `</${top.tag}>`;
+          };
+          while (i < lines.length) {
+            const lm = lines[i].match(/^(\s*)(?:([\*\-•])|(\d+)\.)\s+(.*)$/);
+            if (!lm) break;
+            const indent = lm[1].replace(/\t/g, '  ').length;
+            const tag = lm[2] ? 'ul' : 'ol';
+            const content = renderInline(lm[4].trim());
+            if (stack.length === 0) {
+              listHtml += `<${tag}><li>${content}`;
+              stack.push({ tag, indent, liOpen: true });
+            } else {
+              let top = stack[stack.length - 1];
+              if (indent > top.indent) {
+                listHtml += `<${tag}><li>${content}`;
+                stack.push({ tag, indent, liOpen: true });
+              } else {
+                while (stack.length > 1 && indent < stack[stack.length - 1].indent) {
+                  closeTop();
+                }
+                top = stack[stack.length - 1];
+                if (top.tag !== tag) {
+                  closeTop();
+                  listHtml += `<${tag}><li>${content}`;
+                  stack.push({ tag, indent, liOpen: true });
+                } else {
+                  if (top.liOpen) listHtml += '</li>';
+                  listHtml += `<li>${content}`;
+                  top.liOpen = true;
+                }
+              }
+            }
             i++;
           }
-          ul += '</ul>';
-          out.push(ul);
-          continue;
-        }
-
-        // Ordered list
-        if (/^\d+\.\s+/.test(trimmed)) {
-          let ol = '<ol>';
-          while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
-            ol += `<li>${renderInline(lines[i].trim().replace(/^\d+\.\s+/, ''))}</li>`;
-            i++;
-          }
-          ol += '</ol>';
-          out.push(ol);
+          while (stack.length > 0) closeTop();
+          out.push(listHtml);
           continue;
         }
 
@@ -3251,6 +3368,118 @@ class AgentHandler(BaseHTTPRequestHandler):
                     pass
             else:
                 self.send_error(404, "File not found")
+        elif self.path == "/preview" or self.path.startswith("/preview/"):
+            if self.client_address[0] not in ("127.0.0.1", "::1", "localhost"):
+                self.send_error(403, "Forbidden")
+                return
+            import urllib.parse as _up, mimetypes as _mt
+            raw_path = self.path.split("?", 1)[0]
+            if raw_path == "/preview":
+                self.send_response(302)
+                self.send_header("Location", "/preview/")
+                self.end_headers()
+                return
+            rel = _up.unquote(raw_path[len("/preview/"):])
+            docs_root = os.path.realpath("/storage/emulated/0/Documents")
+            lab_root = os.path.realpath(os.path.join(_THIS_DIR, "FreeAI_Lab"))
+            if rel == "FreeAI_Lab" or rel.startswith("FreeAI_Lab/"):
+                base_root = lab_root
+                sub = rel[len("FreeAI_Lab"):].lstrip("/")
+            else:
+                base_root = docs_root
+                sub = rel.lstrip("/")
+            # Chặn path traversal và file ẩn (.git, .env, .vault...)
+            parts_chk = [p for p in sub.split("/") if p]
+            if any(p in (".", "..") or p.startswith(".") for p in parts_chk):
+                self.send_error(403, "Forbidden path")
+                return
+            target = os.path.realpath(os.path.join(base_root, *parts_chk)) if parts_chk else base_root
+            if target != base_root and not target.startswith(base_root + os.sep):
+                self.send_error(403, "Path out of preview root")
+                return
+            if os.path.isdir(target):
+                if not raw_path.endswith("/"):
+                    self.send_response(302)
+                    self.send_header("Location", raw_path + "/")
+                    self.end_headers()
+                    return
+                idx_file = None
+                for cand in ("index.html", "index.htm"):
+                    cf = os.path.join(target, cand)
+                    if os.path.isfile(cf):
+                        idx_file = cf
+                        break
+                if idx_file:
+                    target = idx_file
+                else:
+                    # Trang danh sách dự án web trong thư mục
+                    items = []
+                    try:
+                        for name in sorted(os.listdir(target)):
+                            if name.startswith("."):
+                                continue
+                            full = os.path.join(target, name)
+                            if os.path.isdir(full):
+                                has_idx = os.path.isfile(os.path.join(full, "index.html"))
+                                badge = " 🌐" if has_idx else " 📁"
+                                href = _up.quote(name) + "/"
+                                items.append(f'<li><a href="{href}">{name}/{badge}</a></li>')
+                            elif name.lower().endswith((".html", ".htm")):
+                                items.append(f'<li><a href="{_up.quote(name)}">{name}</a></li>')
+                    except Exception:
+                        pass
+                    listing = (
+                        "<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
+                        "<title>Free AI Web Preview</title><style>body{background:#0d0e11;color:#e5e7eb;font-family:system-ui,sans-serif;padding:20px;margin:0}"
+                        "h2{color:#60a5fa;font-size:18px}ul{list-style:none;padding:0}li{margin:8px 0}a{color:#93c5fd;text-decoration:none;font-size:15px}"
+                        "a:hover{color:#bfdbfe}</style></head><body><h2>🚀 Free AI Web Preview</h2><ul>"
+                        + ("".join(items) or "<li>(Chưa có dự án web nào)</li>")
+                        + "</ul></body></html>"
+                    ).encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.send_header("Cache-Control", "no-cache")
+                    self.send_header("Content-Length", str(len(listing)))
+                    self.end_headers()
+                    try:
+                        self.wfile.write(listing)
+                    except (BrokenPipeError, ConnectionResetError):
+                        pass
+                    return
+            if not os.path.isfile(target):
+                self.send_error(404, "File not found")
+                return
+            ext = os.path.splitext(target)[1].lower()
+            _mime_map = {
+                ".html": "text/html; charset=utf-8",
+                ".htm": "text/html; charset=utf-8",
+                ".css": "text/css; charset=utf-8",
+                ".js": "application/javascript; charset=utf-8",
+                ".mjs": "application/javascript; charset=utf-8",
+                ".json": "application/json; charset=utf-8",
+                ".svg": "image/svg+xml",
+                ".png": "image/png",
+                ".jpg": "image/jpeg",
+                ".jpeg": "image/jpeg",
+                ".webp": "image/webp",
+                ".ico": "image/x-icon",
+                ".wasm": "application/wasm",
+            }
+            ctype = _mime_map.get(ext) or (_mt.guess_type(target)[0] or "application/octet-stream")
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Content-Length", str(os.path.getsize(target)))
+            self.end_headers()
+            try:
+                with open(target, "rb") as f:
+                    while True:
+                        chunk = f.read(65536)
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
         elif self.path == "/status":
             self._send_json(core.quota_tracker.get_info())
         elif self.path == "/api/provider/models":
@@ -3624,6 +3853,45 @@ class AgentHandler(BaseHTTPRequestHandler):
         elif self.path == "/api/task_states/dismiss":
             tid = data.get("task_id", "")
             self._send_json(core.task_state.dismiss_task(tid))
+
+        elif self.path == "/api/open_external":
+            if self.client_address[0] not in ("127.0.0.1", "::1", "localhost"):
+                self._send_json({"ok": False, "error": "Forbidden"}, code=403)
+                return
+            url = str(data.get("url") or "").strip()
+            if not re.match(r"^https?://[^\s<>\"']+$", url, re.IGNORECASE):
+                self._send_json({"ok": False, "error": "URL không hợp lệ"}, code=400)
+                return
+            try:
+                import shlex as _shlex, shutil as _shutil, subprocess as _sp
+                # 1. Cầu nối gốc của Antigravity: bắt buộc kèm --user 0 để không dính SecurityException user -2
+                if os.path.exists("/system/bin/am"):
+                    res = _sp.run(
+                        ["/system/bin/am", "broadcast", "--user", "0", "-a", "com.agy.ACTION_OPEN_URL", "-p", "com.agy", "--es", "url", url],
+                        stdin=_sp.DEVNULL, capture_output=True, text=True, timeout=4
+                    )
+                    combined = ((res.stdout or "") + "\n" + (res.stderr or "")).strip()
+                    if res.returncode == 0 and "Broadcast completed" in combined and "Exception" not in combined:
+                        self._send_json({"ok": True, "url": url, "via": "agy-broadcast"})
+                        return
+                # 2. Fallback: Shizuku rish (nếu đang bật)
+                rish_bin = _shutil.which("rish")
+                if rish_bin and os.path.exists(rish_bin):
+                    cmd_str = f"am start --user 0 -a android.intent.action.VIEW -d {_shlex.quote(url)}"
+                    res = _sp.run([rish_bin, "-c", cmd_str], stdin=_sp.DEVNULL, capture_output=True, text=True, timeout=3)
+                    combined = ((res.stdout or "") + "\n" + (res.stderr or "")).strip()
+                    if res.returncode == 0 and "Error:" not in combined and "Exception" not in combined and "not running" not in combined.lower():
+                        self._send_json({"ok": True, "url": url, "via": "rish"})
+                        return
+                # 3. Fallback cho Linux desktop
+                xdg_bin = _shutil.which("xdg-open")
+                if xdg_bin and os.path.exists(xdg_bin) and not os.path.exists("/system/bin/am"):
+                    _sp.Popen([xdg_bin, url], stdin=_sp.DEVNULL, stdout=_sp.DEVNULL, stderr=_sp.DEVNULL)
+                    self._send_json({"ok": True, "url": url, "via": "xdg-open"})
+                    return
+                self._send_json({"ok": False, "url": url, "error": "Không mở được trình duyệt ngoài"})
+            except Exception as ex:
+                self._send_json({"ok": False, "error": str(ex)}, code=500)
 
         elif self.path == "/api/chat/stream":
             session, user_text, img_list, att_name, turn_messages = _prepare_chat_turn(data)

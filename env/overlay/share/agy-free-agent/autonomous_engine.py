@@ -577,6 +577,64 @@ class AutonomousLoopController:
                         "Hãy dùng công cụ (inspect_project, grep_search, read_file, edit_file, run_command) để THỰC THI NGAY và kiểm chứng kết quả thực tế."
                     )
 
+        # 4. DELIVERABLE COMPLETENESS GUARD: Kiểm tra sản phẩm vừa tạo/sửa trên đĩa trước khi cho phép báo xong!
+        # Chặn triệt để lỗi viết index.html có nhúng style.css/app.js nhưng quên tạo file, hoặc file .py/.json lỗi cú pháp.
+        if steps:
+            written_paths = []
+            seen_p = set()
+            for st in steps:
+                if st.get("tool") in ("write_file", "edit_file") and st.get("status") == "ok":
+                    p = (st.get("args") or {}).get("path", "")
+                    if p and p not in seen_p:
+                        seen_p.add(p)
+                        written_paths.append(p)
+            if written_paths:
+                issues = []
+                for fpath in written_paths:
+                    if not os.path.isfile(fpath):
+                        continue
+                    low = fpath.lower()
+                    try:
+                        if low.endswith((".html", ".htm")):
+                            with open(fpath, "r", encoding="utf-8", errors="ignore") as _f:
+                                html_src = _f.read()
+                            base_dir = os.path.dirname(fpath)
+                            refs = []
+                            for m in re.finditer(r'<link\b[^>]*\bhref\s*=\s*["\']([^"\']+)["\']', html_src, re.IGNORECASE):
+                                refs.append(m.group(1).strip())
+                            for m in re.finditer(r'<script\b[^>]*\bsrc\s*=\s*["\']([^"\']+)["\']', html_src, re.IGNORECASE):
+                                refs.append(m.group(1).strip())
+                            for ref in refs:
+                                if not ref or ref.startswith(("http://", "https://", "//", "data:", "mailto:", "#", "javascript:")):
+                                    continue
+                                clean_ref = ref.split("?", 1)[0].split("#", 1)[0].strip()
+                                if not clean_ref or clean_ref.startswith("/"):
+                                    continue
+                                target = os.path.normpath(os.path.join(base_dir, clean_ref))
+                                if not os.path.isfile(target) or os.path.getsize(target) == 0:
+                                    issues.append(f"File `{os.path.basename(fpath)}` nhúng `{clean_ref}` nhưng `{target}` CHƯA TỒN TẠI hoặc rỗng")
+                        elif low.endswith(".py"):
+                            with open(fpath, "r", encoding="utf-8", errors="ignore") as _f:
+                                py_src = _f.read()
+                            compile(py_src, fpath, "exec")
+                        elif low.endswith(".json"):
+                            with open(fpath, "r", encoding="utf-8", errors="ignore") as _f:
+                                json.load(_f)
+                    except SyntaxError as se:
+                        issues.append(f"File Python `{fpath}` lỗi cú pháp dòng {se.lineno}: {se.msg}")
+                    except json.JSONDecodeError as je:
+                        issues.append(f"File JSON `{fpath}` lỗi cú pháp dòng {je.lineno}: {je.msg}")
+                    except Exception:
+                        pass
+                if issues:
+                    issue_text = "; ".join(issues[:6])
+                    return True, (
+                        "[AUTONOMOUS ENGINE - INCOMPLETE DELIVERABLE] KHÔNG ĐƯỢC báo hoàn thành! "
+                        f"Kiểm tra thực tế trên đĩa phát hiện dự án CHƯA HOÀN CHỈNH: {issue_text}. "
+                        "Hãy dùng `write_file` / `edit_file` tạo đầy đủ TẤT CẢ các file còn thiếu (code hoàn chỉnh, chạy thật, không viết sơ sài/TODO) "
+                        "và sửa hết lỗi cú pháp ngay bây giờ rồi mới báo cáo Chú Cuội!"
+                    )
+
         return False, ""
 
 

@@ -81,11 +81,15 @@ class ChatOrchestrator:
         self.rt = runtime
 
     def is_complex_coding_task(self, text):
-        """Phân loại độ phức tạp: chỉ kích hoạt Dual-Brain cho yêu cầu lập trình có mục tiêu cụ thể; việc đơn giản đi qua agent_core để tiết kiệm quota."""
+        """Phân loại độ phức tạp: chỉ kích hoạt Dual-Brain cho yêu cầu sửa/debug/refactor code trên mục tiêu có sẵn; việc tạo app/project mới hoặc việc đơn giản đi thẳng qua agent_core."""
         t = str(text or "").strip()
         if len(t) < 16:
             return False
         if self.rt.router.can_handle_without_model(t):
+            return False
+        tl = t.lower()
+        # Yêu cầu tạo ứng dụng/project mới tinh -> đi thẳng vào agent_core để LLM tự thực thi (vẫn được bảo vệ bởi WorkspaceAuthorizer ở tầng tool)
+        if any(k in tl for k in ("project:", "xây dựng một ứng dụng", "tạo ứng dụng", "tạo project mới", "tạo một trang web")):
             return False
         return bool(_COMPLEX_CODE_VERB_RX.search(t) and _CODE_TARGET_RX.search(t))
 
@@ -432,6 +436,8 @@ class ChatOrchestrator:
 
     # ----- 2. Đặt lịch & xem lịch định kỳ bằng chat -----
     def _try_handle_schedule(self, text):
+        if len(text) > 220 or text.count("\n") > 2:
+            return None
         t0 = time.time()
         if _SCHEDULE_CLEAR_RX.search(text):
             try:
@@ -519,22 +525,32 @@ class ChatOrchestrator:
 
     # ----- 4. Tự động phân tách & chạy song song 2 Worker cho yêu cầu kiểm tra tổng hợp -----
     def _try_handle_multi_diagnostic(self, text, emit=None, cancel_event=None):
+        # Chỉ kích hoạt cho câu lệnh ngắn hỏi kiểm tra hạ tầng trực tiếp; prompt dài / spec dự án luôn đi thẳng cho LLM
+        if len(text) > 220 or text.count("\n") > 2:
+            return None
         tl = text.lower()
         # Chỉ kích hoạt khi người dùng hỏi kiểm tra / rà soát / tổng hợp từ 2 hạng mục hạ tầng trở lên
         if not any(v in tl for v in ("kiểm tra", "rà soát", "tình trạng", "sức khỏe", "tổng hợp", "quét")):
             return None
-        # Không cướp các yêu cầu sửa code/file
-        if any(v in tl for v in ("sửa file", "sửa code", "viết code", "tạo file", "xóa file", "commit", "push", "build")):
+        # Không cướp các yêu cầu xây dựng ứng dụng / sửa code / thiết kế giao diện
+        if any(v in tl for v in (
+            "sửa file", "sửa code", "viết code", "tạo file", "xóa file", "commit", "push", "build",
+            "xây dựng", "tạo project", "tạo dự án", "ứng dụng", "giao diện", "html", "css",
+            "javascript", "dashboard", "project:", "thiết kế",
+        )):
             return None
 
+        # Loại bỏ các cụm phủ định ("không cần docker", "không dùng server"...) trước khi đếm hạng mục
+        tl_clean = re.sub(r"(?i)không\s+(?:cần|dùng|sử dụng|cài|chạy)\s+[^\n.;,]+", "", tl)
+
         sub_specs = []
-        if any(k in tl for k in ("máy", "ram", "hệ thống", "điện thoại", "health")):
+        if any(k in tl_clean for k in ("máy", "ram", "hệ thống", "điện thoại", "health")):
             sub_specs.append(("Kiểm tra sức khỏe máy", "health_check", {}))
-        if any(k in tl for k in ("server", "p6-06", "docker")):
+        if any(k in tl_clean for k in ("server", "p6-06", "docker")):
             sub_specs.append(("Kiểm tra Server P6-06", "tool_call", {"tool": "server_manage", "args": {"action": "status"}}))
-        if any(k in tl for k in ("home assistant", "nhà thông minh", "điện năng")):
+        if any(k in tl_clean for k in ("home assistant", "nhà thông minh", "điện năng")):
             sub_specs.append(("Kiểm tra Home Assistant", "tool_call", {"tool": "ha_control", "args": {"action": "summary"}}))
-        if any(k in tl for k in ("mạng lan", "quét lan", "wifi")):
+        if any(k in tl_clean for k in ("mạng lan", "quét lan", "wifi")):
             sub_specs.append(("Quét mạng LAN", "tool_call", {"tool": "scan_lan", "args": {}}))
 
         # Chỉ dùng điều phối đa Worker khi có >= 2 mục độc lập

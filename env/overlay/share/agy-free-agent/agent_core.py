@@ -843,6 +843,7 @@ Xưng "{address_me}", gọi "{address_user}". Ngắn gọn, dứt khoát, tự n
 - Môi trường chạy: Antigravity Android (`$PREFIX/bin`, cài gói bằng `pkg install <tên_gói>` — TUYỆT ĐỐI KHÔNG truyền cờ `-y`). Thông báo Android dùng `agy-notify`. Nơi chạy: Antigravity Android (com.agy). Máy này KHÔNG dùng Termux (đã gỡ) — mặc định đừng chạy lệnh/đường dẫn của Termux (com.termux, ~/.termux, termux-*). Nếu một việc thật sự cần Termux thì vẫn có thể gợi ý bình thường để Chú Cuội quyết định.
 - Tự nâng cấp & Cứu hộ an toàn (free-ai-restore): Mọi sửa đổi file lõi trong ~/.gemini/config/AIAgent/ đều tự động chụp snapshot vào .snapshots/ và kiểm tra cú pháp. Trước khi nâng cấp lớn nên chạy `free-ai-restore backup <tên>`. Nếu bị lỗi hoặc mất chức năng, chạy `free-ai-restore` (hoặc `free-ai-restore factory` để về bản gốc APK) để khôi phục ngay mà vẫn giữ nguyên API Key & dữ liệu.
 - Thư mục dự án của Chú Cuội nằm ở `/storage/emulated/0/Documents/` (khi được hỏi thống kê dự án/code, BẮT BUỘC quét `/storage/emulated/0/Documents/` bằng lệnh thật — TUYỆT ĐỐI KHÔNG lấy các file nội bộ trong `AIAgent/` để tự chia nhỏ thành "nhiều dự án").
+- **Xem nhanh dự án Web (`/preview/`):** Khi tạo xong ứng dụng web tĩnh (HTML/CSS/JS) trong `/storage/emulated/0/Documents/<TênDựÁn>/`, LUÔN gửi kèm link xem trực tiếp `http://127.0.0.1:5050/preview/<TênDựÁn>/` để Chú Cuội bấm mở thẳng trên Chrome (KHÔNG bảo mở trực tiếp file `index.html` từ File Manager vì Android `content://` chặn tải CSS/JS ngoài).
 - Mã nguồn Agent: {HOME_AI_DIR} | Hồ sơ cá nhân: {HOME_AI_DIR}/user_profile.json | Két sắt bảo mật mã hóa: {HOME_AI_DIR}/secrets.vault (chứa tài khoản máy chủ, SSH, Home Assistant, các dịch vụ nội bộ).
 - Khi gọi GitHub API, `gh` CLI hoặc `git push`: dùng trực tiếp biến môi trường `$GITHUB_TOKEN` / `$GH_TOKEN` (đã nạp sẵn trong shell — **TUYỆT ĐỐI KHÔNG đọc file `secrets.vault`**).
 - Khi đợi GitHub Actions build APK: gọi ĐỒNG BỘ `run_command` (KHÔNG dùng `background=True`, đặt `timeout=0`) với lệnh có sẵn: `gh-watch-apk <owner/repo> <run_id|latest> /storage/emulated/0/Download/<TenDuAn>`. Lệnh này tự hiện **live timeline tiến độ từng bước**, tự tải & giải nén `.apk` khi xong và tự bắn thông báo Android cho Chú Cuội (KHÔNG tự viết script vòng lặp rời hay kết thúc sớm lúc đang `in_progress`).
@@ -3123,7 +3124,7 @@ def _call_gemini_native(messages_payload, use_tools=True, emit=None, cancel_even
         },
         "generationConfig": {
             "temperature": temperature_override if temperature_override is not None else (0.1 if is_pro else 0.3),
-            "maxOutputTokens": 6144 if is_pro else 4096,
+            "maxOutputTokens": 24576 if is_pro else 16384,
             "thinkingConfig": {
                 "thinkingBudget": 4096 if is_pro else 1024
             }
@@ -3265,6 +3266,7 @@ def run_agent_turn(turn_messages, emit=None, cancel_event=None, max_turns=MAX_TO
     step_counter = 0
     was_cancelled = False
     auto_continues_used = 0
+    last_finish_reason = ""
     seen_tool_calls = {}
     read_cache = {}
     last_user_text = _extract_last_user_text(turn_messages)
@@ -3320,8 +3322,11 @@ def run_agent_turn(turn_messages, emit=None, cancel_event=None, max_turns=MAX_TO
             break
 
         candidate = resp["candidates"][0]
-        model_parts = candidate.get("content", {}).get("parts", [])
-        turn_messages.append({"role": "model", "parts": model_parts})
+        finish_reason = str(candidate.get("finishReason") or "")
+        last_finish_reason = finish_reason
+        model_parts = candidate.get("content", {}).get("parts", []) or []
+        if model_parts:
+            turn_messages.append({"role": "model", "parts": model_parts})
 
         fc_parts = [p["functionCall"] for p in model_parts if "functionCall" in p]
         has_tool_call = bool(fc_parts)
@@ -3339,6 +3344,24 @@ def run_agent_turn(turn_messages, emit=None, cancel_event=None, max_turns=MAX_TO
         turn_text = "\n".join(turn_text_chunks).strip()
         if turn_text:
             final_reply += turn_text + "\n"
+
+        if not has_tool_call and not turn_text and finish_reason in ("MALFORMED_FUNCTION_CALL", "MAX_TOKENS"):
+            if auto_continues_used < max_auto_continues and turn < max_turns:
+                auto_continues_used += 1
+                _emit({
+                    "type": "assistant_note",
+                    "turn": turn,
+                    "text": f"⚠️ Lượt gọi tool bị ngắt ({finish_reason}) — tự động chia nhỏ và thử lại (#{auto_continues_used})..."
+                })
+                turn_messages.append({
+                    "role": "user",
+                    "parts": [{"text": (
+                        f"[HỆ THỐNG KHÔI PHỤC] Lệnh gọi công cụ trước vừa bị API ngắt với lỗi `{finish_reason}` "
+                        "(thường do gọi `write_file` nội dung quá dài hoặc escape JSON lỗi). "
+                        "Hãy gọi `write_file` từng file gọn gàng, sạch sẽ (tách riêng `index.html`, `style.css`, `app.js` mỗi lượt 1 file) và tránh chuỗi JSON quá lớn."
+                    )}]
+                })
+                continue
 
         tool_results_parts = []
 
@@ -3618,10 +3641,23 @@ def run_agent_turn(turn_messages, emit=None, cancel_event=None, max_turns=MAX_TO
     q_info = quota_tracker.get_info()
     import re as _re
     cleaned_reply = _re.sub(r"\n?\[Bộ nhớ thao tác vừa chạy:[^\]]*\]\s*", "", final_reply).strip()
+    if not cleaned_reply:
+        _act_end = task_state.get_active_task(session_id)
+        _pend_end = [s for s in (_act_end.get("steps", []) if _act_end else []) if s.get("status") not in ("done", "skipped")]
+        if _pend_end:
+            _reason_note = f" (lý do API: `{last_finish_reason}`)" if last_finish_reason and last_finish_reason != "STOP" else ""
+            cleaned_reply = (
+                f"⚠️ **Chưa hoàn thành** — còn **{len(_pend_end)}/{len(_act_end.get('steps', []))} bước** chưa xong{_reason_note}. "
+                f"Bước kế tiếp: *{_pend_end[0].get('title', '')}*. Chú Cuội bấm **Tiếp tục** để em chạy nốt ạ."
+            )
+        elif last_finish_reason and last_finish_reason != "STOP":
+            cleaned_reply = f"⚠️ Model bị gián đoạn khi tạo phản hồi (`{last_finish_reason}`). Chú Cuội thử gửi lại hoặc yêu cầu chia nhỏ bước nhé."
+        else:
+            cleaned_reply = "Đã hoàn thành."
 
     return {
         "run_id": run_id,
-        "reply": secret_redactor.redact_text(cleaned_reply) or "Đã hoàn thành.",
+        "reply": secret_redactor.redact_text(cleaned_reply),
         "steps": steps,
         "elapsed": total_elapsed,
         "cancelled": was_cancelled,
