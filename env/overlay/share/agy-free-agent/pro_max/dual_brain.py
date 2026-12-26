@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/data/user/0/com.agy/files/usr/bin/python3
 # -*- coding: utf-8 -*-
 """
 Dual-Brain Orchestration + Specialized Subagent Profiles + Verification Loop for Free AI Pro Max+.

@@ -827,6 +827,8 @@ Xưng "{address_me}", gọi "{address_user}". Ngắn gọn, dứt khoát, tự n
 - Tự nâng cấp & Cứu hộ an toàn (free-ai-restore): Mọi sửa đổi file lõi trong ~/.gemini/config/AIAgent/ đều tự động chụp snapshot vào .snapshots/ và kiểm tra cú pháp. Trước khi nâng cấp lớn nên chạy `free-ai-restore backup <tên>`. Nếu bị lỗi hoặc mất chức năng, chạy `free-ai-restore` (hoặc `free-ai-restore factory` để về bản gốc APK) để khôi phục ngay mà vẫn giữ nguyên API Key & dữ liệu.
 - Thư mục dự án của Chú Cuội nằm ở `/storage/emulated/0/Documents/` (khi được hỏi thống kê dự án/code, BẮT BUỘC quét `/storage/emulated/0/Documents/` bằng lệnh thật — TUYỆT ĐỐI KHÔNG lấy các file nội bộ trong `AIAgent/` để tự chia nhỏ thành "nhiều dự án").
 - Mã nguồn Agent: {HOME_AI_DIR} | Hồ sơ cá nhân: {HOME_AI_DIR}/user_profile.json | Két sắt bảo mật mã hóa: {HOME_AI_DIR}/secrets.vault (chứa tài khoản máy chủ, SSH, Home Assistant, các dịch vụ nội bộ).
+- Khi gọi GitHub API, `gh` CLI hoặc `git push`: dùng trực tiếp biến môi trường `$GITHUB_TOKEN` / `$GH_TOKEN` (đã nạp sẵn trong shell — **TUYỆT ĐỐI KHÔNG đọc file `secrets.vault`**).
+- Khi đợi GitHub Actions build APK: gọi ĐỒNG BỘ `run_command` (KHÔNG dùng `background=True`, đặt `timeout=0`) với lệnh có sẵn: `gh-watch-apk <owner/repo> <run_id|latest> /storage/emulated/0/Download/<TenDuAn>`. Lệnh này tự hiện **live timeline tiến độ từng bước**, tự tải & giải nén `.apk` khi xong và tự bắn thông báo Android cho Chú Cuội (KHÔNG tự viết script vòng lặp rời hay kết thúc sớm lúc đang `in_progress`).
 - Khi cần kết nối/kiểm tra máy chủ nội bộ, các dịch vụ (AdGuard, FileBrowser, bộ Movies Radarr/Bazarr/Prowlarr/Transmission...) hoặc chạy lệnh SSH: GỌI NGAY `server_manage(action='status' | 'ssh' | 'vault_summary')` và `ha_control(action='summary')` — KHÔNG tìm trong `user_profile.json`, KHÔNG chạy `nmap -p-` lâu lắc, KHÔNG dùng `web_search` tìm dịch vụ nội bộ!
 - Backup: /sdcard/Backup/ (`<Tên>_hhmm-ddmmyy.tar.gz`, bỏ `backup_`).
 - Đời sống/kiến thức/tử vi tham khảo: trả lời tự nhiên, đủ ý.
@@ -1304,9 +1306,24 @@ class BackgroundTaskManager:
         log_path = os.path.join(TASKS_LOG_DIR, f"{task_id}.log")
         log_file = open(log_path, "w", encoding="utf-8", errors="replace")
 
+        import shutil as _shutil
+        _sh_bin = _shutil.which("sh") or "/system/bin/sh"
+        _sub_env = os.environ.copy()
+        if not _sub_env.get("GITHUB_TOKEN"):
+            try:
+                _gh = secret_vault.get("github") if "secret_vault" in globals() and secret_vault is not None else None
+                _ghtok = _gh.get("token", "") if isinstance(_gh, dict) else (str(_gh) if _gh else "")
+                if _ghtok:
+                    _sub_env["GITHUB_TOKEN"] = _ghtok
+                    _sub_env["GH_TOKEN"] = _ghtok
+            except Exception:
+                pass
+
         proc = subprocess.Popen(
             cmd,
             shell=True,
+            executable=_sh_bin,
+            env=_sub_env,
             stdout=log_file,
             stderr=subprocess.STDOUT,
             preexec_fn=os.setsid,
@@ -1587,10 +1604,21 @@ def run_shell_streaming(cmd, timeout=DEFAULT_CMD_TIMEOUT, emit=None, step_id=Non
     try:
         import shutil as _shutil
         _sh_bin = _shutil.which("sh") or "/system/bin/sh"
+        _sub_env = os.environ.copy()
+        if not _sub_env.get("GITHUB_TOKEN"):
+            try:
+                _gh = secret_vault.get("github") if "secret_vault" in globals() and secret_vault is not None else None
+                _ghtok = _gh.get("token", "") if isinstance(_gh, dict) else (str(_gh) if _gh else "")
+                if _ghtok:
+                    _sub_env["GITHUB_TOKEN"] = _ghtok
+                    _sub_env["GH_TOKEN"] = _ghtok
+            except Exception:
+                pass
         proc = subprocess.Popen(
             cmd,
             shell=True,
             executable=_sh_bin,
+            env=_sub_env,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             preexec_fn=os.setsid,

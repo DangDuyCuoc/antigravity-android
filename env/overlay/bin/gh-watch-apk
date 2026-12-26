@@ -1,0 +1,196 @@
+#!/data/user/0/com.agy/files/usr/bin/python3
+# -*- coding: utf-8 -*-
+"""
+gh-watch-apk <owner/repo> <run_id|latest> [out_dir]
+Theo dõi live GitHub Actions build APK:
+- Stream tiến độ từng bước theo thời gian thực (hiển thị trực tiếp trên Live Timeline của Free AI).
+- Tự tải artifact (xử lý redirect 302 Azure chuẩn không dính 401), tự giải nén toàn bộ .apk vào out_dir.
+- Tự bắn thông báo Android (agy-notify) ngay khi xong hoặc gặp lỗi.
+100% Python Standard Library.
+"""
+
+import os
+import sys
+import json
+import time
+import shutil
+import zipfile
+import subprocess
+import urllib.request
+import urllib.error
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def get_token():
+    tok = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or ""
+    if tok:
+        return tok.strip()
+    try:
+        sys.path.insert(0, "/data/user/0/com.agy/files/.gemini/config/AIAgent")
+        import agent_core
+        gh = agent_core.secret_vault.get("github")
+        if isinstance(gh, dict):
+            return str(gh.get("token") or "").strip()
+        return str(gh or "").strip()
+    except Exception:
+        return ""
+
+
+def notify_android(title, msg):
+    nb = shutil.which("agy-notify")
+    if not nb:
+        return
+    try:
+        subprocess.run([nb, "post", "-t", str(title)[:60], "-m", str(msg)[:200]], timeout=10, capture_output=True)
+    except Exception:
+        pass
+
+
+def main():
+    if len(sys.argv) < 3:
+        print("Cách dùng: gh-watch-apk <owner/repo> <run_id|latest> [out_dir]", flush=True)
+        sys.exit(2)
+
+    repo = sys.argv[1].strip().strip("/")
+    run_arg = sys.argv[2].strip()
+    repo_short = repo.split("/")[-1]
+    out_dir = sys.argv[3].strip() if len(sys.argv) >= 4 else f"/storage/emulated/0/Download/{repo_short}"
+
+    token = get_token()
+    if not token:
+        print("❌ Thiếu GITHUB_TOKEN (không có trong env hoặc secrets.vault).", flush=True)
+        sys.exit(1)
+
+    hdrs = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "agy-gh-watch-apk",
+    }
+    api_base = f"https://api.github.com/repos/{repo}"
+
+    def gh_get(path):
+        req = urllib.request.Request(api_base + path, headers=hdrs)
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.loads(r.read().decode("utf-8"))
+
+    if run_arg.lower() == "latest":
+        runs = gh_get("/actions/runs?per_page=1").get("workflow_runs") or []
+        if not runs:
+            print(f"❌ Không tìm thấy workflow run nào trong {repo}.", flush=True)
+            sys.exit(1)
+        run_id = str(runs[0]["id"])
+    else:
+        run_id = run_arg.lstrip("#")
+
+    print(f"📡 Đang theo dõi GitHub Actions: {repo} | Run #{run_id}", flush=True)
+    t0 = time.time()
+    last_sig = ""
+    poll_sec = 15
+    max_wait = 1800  # tối đa 30 phút
+
+    while True:
+        elapsed = int(time.time() - t0)
+        mm, ss = divmod(elapsed, 60)
+        try:
+            run = gh_get(f"/actions/runs/{run_id}")
+        except Exception as e:
+            print(f"⚠️ [{mm:02d}:{ss:02d}] Lỗi mạng tạm thời: {e}", flush=True)
+            time.sleep(poll_sec)
+            continue
+
+        status = run.get("status", "unknown")
+        conclusion = run.get("conclusion")
+
+        cur_steps = []
+        try:
+            jobs = gh_get(f"/actions/runs/{run_id}/jobs").get("jobs") or []
+            for j in jobs:
+                jname = j.get("name", "")
+                active = [s.get("name") for s in (j.get("steps") or []) if s.get("status") == "in_progress"]
+                if active:
+                    cur_steps.append(f"{jname}: {active[0]}")
+                elif j.get("status") == "queued":
+                    cur_steps.append(f"{jname}: đang xếp hàng")
+        except Exception:
+            pass
+
+        step_str = " | ".join(cur_steps) if cur_steps else status
+        sig = f"{status}|{step_str}"
+        if sig != last_sig or elapsed % 45 < poll_sec:
+            print(f"⏳ [{mm:02d}:{ss:02d}] Run #{run_id} ({status}) → {step_str}", flush=True)
+            last_sig = sig
+
+        if status == "completed":
+            if conclusion != "success":
+                print(f"❌ Build thất bại ({conclusion}): {run.get('html_url', '')}", flush=True)
+                notify_android(f"❌ Build {repo_short} lỗi", f"Run #{run_id} kết thúc với trạng thái: {conclusion}")
+                sys.exit(1)
+            print(f"✅ [{mm:02d}:{ss:02d}] Build THÀNH CÔNG! Đang tải artifact APK...", flush=True)
+            break
+
+        if elapsed > max_wait:
+            print("⏰ Quá thời gian chờ 30 phút.", flush=True)
+            sys.exit(1)
+        time.sleep(poll_sec)
+
+    # Tải & giải nén tất cả artifact chứa .apk
+    arts = gh_get(f"/actions/runs/{run_id}/artifacts").get("artifacts") or []
+    if not arts:
+        print("⚠️ Build xong nhưng không có artifact nào.", flush=True)
+        notify_android(f"⚠️ {repo_short} build xong", f"Run #{run_id} không có artifact APK.")
+        sys.exit(0)
+
+    os.makedirs(out_dir, exist_ok=True)
+    opener = urllib.request.build_opener(NoRedirect)
+    extracted = []
+
+    for art in arts:
+        aname = art.get("name", "artifact")
+        dl_url = art.get("archive_download_url", "")
+        if not dl_url:
+            continue
+        print(f"⬇️ Đang tải artifact: {aname} ({round(art.get('size_in_bytes', 0)/1048576, 2)} MB)...", flush=True)
+        try:
+            opener.open(urllib.request.Request(dl_url, headers=hdrs), timeout=30)
+            signed_url = dl_url
+        except urllib.error.HTTPError as e:
+            if e.code not in (301, 302, 303, 307, 308):
+                raise
+            signed_url = e.headers.get("Location")
+
+        tmp_zip = f"/data/user/0/com.agy/files/tmp/gh_art_{run_id}_{aname}.zip"
+        os.makedirs(os.path.dirname(tmp_zip), exist_ok=True)
+        with urllib.request.urlopen(urllib.request.Request(signed_url, headers={"User-Agent": "agy-gh-watch-apk"}), timeout=300) as r, open(tmp_zip, "wb") as f:
+            shutil.copyfileobj(r, f)
+
+        with zipfile.ZipFile(tmp_zip, "r") as zf:
+            for member in zf.namelist():
+                if member.lower().endswith(".apk"):
+                    dest = os.path.join(out_dir, os.path.basename(member))
+                    tmp_dest = dest + ".new"
+                    with zf.open(member) as src, open(tmp_dest, "wb") as dst:
+                        shutil.copyfileobj(src, dst)
+                    os.replace(tmp_dest, dest)
+                    mb = round(os.path.getsize(dest) / 1048576, 2)
+                    extracted.append((dest, mb))
+                    print(f"📦 Đã giải nén: {dest} ({mb} MB)", flush=True)
+        try:
+            os.remove(tmp_zip)
+        except Exception:
+            pass
+
+    if extracted:
+        summary = ", ".join(f"{os.path.basename(p)} ({mb} MB)" for p, mb in extracted)
+        print(f"🎉 HOÀN TẤT! APK đã sẵn sàng tại {out_dir}: {summary}", flush=True)
+        notify_android(f"✅ {repo_short} build xong!", f"Đã tải & giải nén tại {out_dir}: {summary}")
+    else:
+        print(f"⚠️ Đã tải artifact nhưng không thấy file .apk nào.", flush=True)
+        notify_android(f"⚠️ {repo_short} build xong", f"Run #{run_id} không chứa file .apk.")
+
+
+if __name__ == "__main__":
+    main()

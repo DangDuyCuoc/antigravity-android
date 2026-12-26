@@ -22,11 +22,12 @@ _REJECT_RX = re.compile(r"(?i)^(từ chối|không duyệt|hủy duyệt|reject)
 _REVOKE_WS_RX = re.compile(r"(?i)^(thu hồi quyền workspace|hủy quyền workspace|revoke workspace)\b")
 
 _SCHEDULE_LIST_RX = re.compile(r"(?i)(xem|liệt kê|danh sách).*(lịch định kỳ|lịch kiểm tra|schedules?)")
+_SCHEDULE_CLEAR_RX = re.compile(r"(?i)(xóa|xoá|tắt|hủy|huỷ|dừng).*(lịch định kỳ|lịch kiểm tra|tất cả lịch|schedules?)")
 _SCHEDULE_CREATE_RX = re.compile(
-    r"(?i)(?:đặt lịch|lên lịch|tự động|nhắc|theo dõi|kiểm tra)?.*?(?:mỗi|cứ|hằng|hàng)\s+(\d+)?\s*(giây|phút|giờ|tiếng|ngày)\s+(?:một lần\s+)?(.+)"
+    r"(?i)(?:đặt lịch|lên lịch|tạo lịch|hẹn lịch|kiểm tra định kỳ|nhắc định kỳ).*?(?:mỗi|cứ|hằng|hàng)\s+(\d+)?\s*(giây|phút|giờ|tiếng|ngày)\s+(?:một lần\s+)?(.+)"
 )
 _SCHEDULE_CREATE_ALT_RX = re.compile(
-    r"(?i)(?:đặt lịch|lên lịch|kiểm tra định kỳ)\s+(.+?)\s+(?:mỗi|cứ)\s+(\d+)\s*(giây|phút|giờ|tiếng|ngày)"
+    r"(?i)(?:đặt lịch|lên lịch|tạo lịch|kiểm tra định kỳ)\s+(.+?)\s+(?:mỗi|cứ)\s+(\d+)\s*(giây|phút|giờ|tiếng|ngày)"
 )
 
 _BG_EXPLICIT_RX = re.compile(r"(?i)^(chạy nền|giao việc nền|tạo tác vụ nền)\s*[:\-]?\s*(.+)")
@@ -432,10 +433,22 @@ class ChatOrchestrator:
     # ----- 2. Đặt lịch & xem lịch định kỳ bằng chat -----
     def _try_handle_schedule(self, text):
         t0 = time.time()
+        if _SCHEDULE_CLEAR_RX.search(text):
+            try:
+                import sqlite3
+                conn = sqlite3.connect(self.rt.store.db_path, timeout=5.0)
+                cur = conn.execute("DELETE FROM schedules")
+                cnt = cur.rowcount
+                conn.commit()
+                conn.close()
+            except Exception:
+                cnt = 0
+            return self._wrap_result(f"✅ Đã tắt và xóa toàn bộ **{cnt}** lịch kiểm tra định kỳ rồi ạ.", elapsed=time.time() - t0)
+
         if _SCHEDULE_LIST_RX.search(text):
             scheds = self.rt.store.list_schedules(enabled_only=False)
             if not scheds:
-                return self._wrap_result("Chưa có lịch kiểm tra định kỳ nào. Chú Cuội có thể nhắn ví dụ: *\"Mỗi 30 phút kiểm tra server P6-06\"* để em tự đặt lịch ạ.", elapsed=time.time() - t0)
+                return self._wrap_result("Chưa có lịch kiểm tra định kỳ nào. Chú Cuội có thể nhắn ví dụ: *\"Đặt lịch mỗi 30 phút kiểm tra server P6-06\"* để em tự đặt lịch ạ.", elapsed=time.time() - t0)
             lines = ["**Danh sách lịch kiểm tra định kỳ hiện có:**"]
             for s in scheds[:15]:
                 iv = int(s.get("interval_sec") or 0)
@@ -443,6 +456,10 @@ class ChatOrchestrator:
                 st = "Đang bật" if s.get("enabled") else "Đã tắt"
                 lines.append(f"- `{s['id']}` — **{s['name']}** ({iv_str}, {st})")
             return self._wrap_result("\n".join(lines), elapsed=time.time() - t0)
+
+        # Không bao giờ bắt nhầm câu đợi build một lần thành lịch lặp vĩnh viễn
+        if any(k in text.lower() for k in ("đến khi nào", "khi nào build xong", "build xong thì")):
+            return None
 
         m1 = _SCHEDULE_CREATE_RX.match(text)
         m2 = _SCHEDULE_CREATE_ALT_RX.match(text) if not m1 else None

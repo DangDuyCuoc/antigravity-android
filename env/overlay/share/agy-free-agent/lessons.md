@@ -28,3 +28,6 @@
 - KÉT SẮT (cách nhanh nhất): chạy ĐÚNG 1 lệnh `vault-show` (xem tất cả) hoặc `vault-show github` (1 mục); lệnh tự che token. Cấm đọc autonomous_engine.py để tìm cách đọc két. Trả lời ngay sau lệnh đó.
 - MÔI TRƯỜNG: Agent chạy trong Antigravity (com.agy), KHÔNG phải Termux (đã gỡ). Mặc định đừng dùng lệnh/đường dẫn Termux (com.termux, ~/.termux, termux-*). Nếu việc nào thật sự cần Termux thì vẫn gợi ý bình thường cho Chú Cuội quyết. Terminal = nút nổi `>_` của Antigravity (điện thoại không có phím Ctrl).
 - Khi tạo mảng pattern cho ConsumerIrManager.transmit() trên Android, kích thước mảng phải vừa khít với số phần tử được gán (tránh để phần tử thừa mang giá trị 0 gây IllegalArgumentException).
+- Khi trả lời Chú Cuội, không dùng blockquote `>` hoặc các khung viền/khung code bao bên ngoài toàn bộ nội dung phản hồi.
+- Tuyệt đối không dùng blockquote '>' hoặc khung viền bọc bên ngoài phản hồi của AI.
+- Không dùng blockquote `>`, không dùng khung code ` ``` ` bao quanh nội dung trả lời, viết dạng văn bản thuần hoàn toàn.

@@ -34,13 +34,26 @@ TOOL_REQUIRED_PERM = {
     "git_checkpoint": "GIT",
 }
 
-# Các tiền tố binary/hệ thống được phép xuất hiện trong shell command mà không coi là vượt workspace
+# Các tiền tố binary/toolchain/cache build được phép xuất hiện trong shell command mà không coi là vượt workspace
+# (Tuyệt đối KHÔNG bao gồm /storage/emulated/0/Documents, FreeAI_Lab hay .gemini/config/AIAgent)
 _SAFE_EXEC_PREFIXES = (
     "/dev/null",
     "/system/bin/",
-    "/data/user/0/com.agy/files/usr/bin/",
+    "/data/user/0/com.agy/files/usr/",
+    "/data/user/0/com.agy/files/gradle_home",
+    "/data/user/0/com.agy/files/.gradle",
+    "/data/user/0/com.agy/files/.android",
+    "/data/user/0/com.agy/files/.cargo",
+    "/data/user/0/com.agy/files/.rustup",
+    "/data/user/0/com.agy/files/.npm",
+    "/data/user/0/com.agy/files/.cache",
+    "/data/user/0/com.agy/files/.local",
+    "/data/user/0/com.agy/files/tmp",
+    "/storage/emulated/0/Download",
+    "/sdcard/Download",
     "/usr/bin/",
     "/bin/",
+    "/tmp/",
 )
 
 _STACK_MARKERS = (
@@ -173,11 +186,14 @@ def extract_shell_paths(command, cwd_root=None):
     for tok in tokens:
         if not tok or tok.startswith("-"):
             continue
-        if tok.startswith("~") or tok.startswith("$HOME"):
-            paths.append(tok.replace("$HOME", os.path.expanduser("~")))
-        elif cwd_root and ("/" in tok or os.path.islink(os.path.join(cwd_root, tok))):
-            if not tok.startswith(("http://", "https://")) and not any(tok == p or tok.startswith(p) for p in _SAFE_EXEC_PREFIXES):
-                paths.append(tok)
+        check_tok = tok.split("=", 1)[1] if ("=" in tok and not tok.startswith(("/", "."))) else tok
+        if not check_tok:
+            continue
+        if check_tok.startswith("~") or check_tok.startswith("$HOME"):
+            paths.append(check_tok.replace("$HOME", os.path.expanduser("~")))
+        elif cwd_root and ("/" in check_tok or os.path.islink(os.path.join(cwd_root, check_tok))):
+            if not check_tok.startswith(("http://", "https://")) and not any(check_tok == p or check_tok.startswith(p) for p in _SAFE_EXEC_PREFIXES):
+                paths.append(check_tok)
 
     # Khử trùng lặp giữ thứ tự
     seen = set()

@@ -28,8 +28,10 @@ from .workspace_guard import WorkspaceGuard
 from .knowledge_eval import KnowledgeAndEvalStore
 from .dual_brain import DualBrainOrchestrator
 from .workspace_auth import WorkspaceAuthorizer
+from .universal_engine import UniversalAgentOrchestrator
+from .ci_healer import CISelfHealer
 
-VERSION = "3.5.0"
+VERSION = "3.6.0"
 
 
 class ProMaxRuntime:
@@ -82,6 +84,8 @@ class ProMaxRuntime:
         self.workspace = WorkspaceGuard(os.path.join(self.pro_dir, "staging"))
         self.kg_eval = KnowledgeAndEvalStore(os.path.join(self.pro_dir, "tasks.db"), external_redactor=ext_redactor)
         self.dual_brain = DualBrainOrchestrator(self, max_replans=2)
+        self.universal = UniversalAgentOrchestrator(self, monitor_interval_sec=60.0)
+        self.ci_healer = CISelfHealer(self)
         self.chat_orchestrator = ChatOrchestrator(self)
 
         # Gắn runtime vào agent_core để edit_file/write_file tự dùng ProjectIntel + WorkspaceGuard
@@ -91,9 +95,10 @@ class ProMaxRuntime:
             except Exception:
                 pass
 
-        # Đăng ký handlers cho research & health_check
+        # Đăng ký handlers cho research, health_check & universal
         self.engine.register_handler("research", self._handle_research_task)
         self.engine.register_handler("health_check", self._handle_health_task)
+        self.engine.register_handler("universal", self.universal.execute_worker_task)
 
         self._started = False
         self._lock = threading.Lock()
@@ -121,6 +126,7 @@ class ProMaxRuntime:
             self._started = True
         self.engine.start(run_recovery=True)
         self.scheduler.start()
+        self.universal.start()
         self.audit.log("pro_max_started", details={"version": VERSION, "autonomy": AUTONOMY_MODE})
 
     def stop(self):
@@ -128,6 +134,7 @@ class ProMaxRuntime:
             if not self._started:
                 return
             self._started = False
+        self.universal.stop()
         self.scheduler.stop()
         self.engine.stop()
         self.audit.log("pro_max_stopped")
@@ -163,8 +170,9 @@ class ProMaxRuntime:
             "ram_available_mb": wstat.get("ram_available_mb"),
             "workers": wstat,
             "task_counts": counts,
-            "active_tasks": counts.get("RUNNING", 0) + counts.get("PLANNING", 0),
+            "active_tasks": counts.get("RUNNING", 0) + counts.get("PLANNING", 0) + counts.get("VERIFYING", 0),
             "queued_tasks": counts.get("QUEUED", 0) + counts.get("RETRYING", 0),
+            "blocked_tasks": counts.get("BLOCKED", 0),
             "failed_tasks": counts.get("FAILED", 0),
             "waiting_approvals": len(pending_apprs),
             "last_recovery": self.recovery.last_recovery_info,
@@ -172,6 +180,7 @@ class ProMaxRuntime:
             "router": rstat,
             "knowledge_graph": self.kg_eval.kg_stats(),
             "evaluation": self.kg_eval.get_eval_metrics(limit=50),
+            "universal": self.universal.get_status(),
         }
 
     def record_verified_outcome(self, session_id, user_text, result, role="general", verified_override=None):
