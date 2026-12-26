@@ -168,12 +168,29 @@ def append_lesson(rule_text):
 # API Keys (3 Providers: Gemini, OpenRouter, Groq) — nạp từ api_keys_local.json để an toàn khi cài đè APK
 API_KEYS_LOCAL_FILE = os.path.join(AI_DIR, "api_keys_local.json")
 _LOCAL_KEYS = {}
+if not os.path.exists(API_KEYS_LOCAL_FILE):
+    try:
+        os.makedirs(AI_DIR, exist_ok=True)
+        with open(API_KEYS_LOCAL_FILE, "w", encoding="utf-8") as _kf:
+            json.dump({"gemini_api_key": "", "openrouter_api_key": "", "groq_api_key": ""}, _kf, ensure_ascii=False, indent=2)
+        os.chmod(API_KEYS_LOCAL_FILE, 0o600)
+    except Exception:
+        pass
 if os.path.exists(API_KEYS_LOCAL_FILE):
     try:
         with open(API_KEYS_LOCAL_FILE, "r", encoding="utf-8") as _kf:
             _LOCAL_KEYS = json.load(_kf) or {}
     except Exception:
         _LOCAL_KEYS = {}
+
+_USER_PROFILE_INIT_FILE = os.path.join(HOME_AI_DIR, "user_profile.json")
+if not os.path.exists(_USER_PROFILE_INIT_FILE):
+    try:
+        os.makedirs(HOME_AI_DIR, exist_ok=True)
+        with open(_USER_PROFILE_INIT_FILE, "w", encoding="utf-8") as _pf:
+            json.dump({"name": "", "address_user": "Chú Cuội", "address_me": "Em", "notes": ""}, _pf, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
 
 DEFAULT_KEY = _LOCAL_KEYS.get("gemini_api_key", "")
 API_KEYS = [os.environ.get("GEMINI_API_KEY", DEFAULT_KEY)]
