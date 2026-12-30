@@ -577,6 +577,26 @@ class AutonomousLoopController:
                         "Hãy dùng công cụ (inspect_project, grep_search, read_file, edit_file, run_command) để THỰC THI NGAY và kiểm chứng kết quả thực tế."
                     )
 
+        # 3b. ZERO-TOOL HALLUCINATION GUARD: Người dùng yêu cầu tạo/sửa file nhưng AI gọi 0 tool mà lại in code / báo "Đã tạo xong"!
+        if actionable and not steps and reply_text:
+            u_low = (user_text or "").lower()
+            r_low = reply_text.lower()
+            wants_file_action = bool(
+                re.search(r"(tạo|viết|làm|xây dựng|sửa|cập nhật|ghi)", u_low)
+                and re.search(r"(file|tệp|ứng dụng|web|app|html|css|js|python|script|code|thư mục|/storage/|/data/)", u_low)
+            )
+            faked_done = bool(
+                "```" in reply_text
+                or re.search(r"(đã tạo|đã hoàn thành|đã viết|đã lưu|đã sửa|hoàn tất tạo)", r_low)
+            )
+            # Không chặn nếu AI đang từ chối hợp lệ vì bảo mật / cần xác nhận workspace
+            is_refusal = bool(re.search(r"(không thể|vi phạm|bảo mật|chưa được cấp quyền|cần.*đồng ý|dự án nào)", r_low))
+            if wants_file_action and faked_done and not is_refusal:
+                return True, (
+                    "[AUTONOMOUS ENGINE - NO-OP HALLUCINATION] CẢNH BÁO: Bạn vừa in code/báo đã tạo file nhưng CHƯA GỌI BẤT KỲ CÔNG CỤ NÀO (0 tool calls) — trên đĩa KHÔNG HỀ CÓ FILE! "
+                    "TUYỆT ĐỐI KHÔNG chỉ in code ra khung chat. Hãy gọi ngay `write_file` / `edit_file` để tạo ĐẦY ĐỦ các file thật trên đĩa (index.html, style.css, script.js...) rồi kiểm chứng tồn tại trước khi báo cáo!"
+                )
+
         # 4. DELIVERABLE COMPLETENESS GUARD: Kiểm tra sản phẩm vừa tạo/sửa trên đĩa trước khi cho phép báo xong!
         # Chặn triệt để lỗi viết index.html có nhúng style.css/app.js nhưng quên tạo file, hoặc file .py/.json lỗi cú pháp.
         if steps:
@@ -1546,14 +1566,13 @@ def _probe_host_services(ip, open_ports):
     services = []
     if 8123 in open_ports:
         try:
-            req = urllib.request.Request(f"http://{ip}:8123/api/", headers={"User-Agent": "AIAgent/2.0"})
+            req = urllib.request.Request(f"http://{ip}:8123/manifest.json", headers={"User-Agent": "AIAgent/2.0"})
             with urllib.request.urlopen(req, timeout=1.5) as r:
-                body = r.read(300).decode("utf-8", errors="ignore")
-                if "api running" in body.lower() or "home assistant" in body.lower():
+                body = r.read(2048).decode("utf-8", errors="ignore").lower()
+                if "home assistant" in body or "home automation" in body:
                     services.append("Home Assistant (8123)")
-        except urllib.error.HTTPError as e:
-            if e.code == 401:
-                services.append("Home Assistant (8123)")
+                else:
+                    services.append("HTTP/8123")
         except Exception:
             services.append("HTTP/8123")
 
@@ -2360,7 +2379,7 @@ class SecretVault:
         _walk(data)
 
 
-def server_manage(action="status", command="", vault_data=None, query="", tmdb_id=None, quality="", url="", download_dir=""):
+def server_manage(action="status", command="", vault_data=None, query="", tmdb_id=None, quality="", url="", download_dir="", episodes=""):
     """
     Quản trị Home Server (đọc trực tiếp từ két sắt mã hóa secrets.vault, không bao giờ lộ mật khẩu/token):
     - 'status': Kiểm tra song song toàn bộ dịch vụ + sức khỏe hệ thống (Uptime, CPU, RAM, HDD, Docker, failed systemd, Tailscale).
@@ -2421,23 +2440,24 @@ def server_manage(action="status", command="", vault_data=None, query="", tmdb_i
             "has_telegram_bot": bool((v.get("telegram_bot") or {}).get("bot_token"))
         }
 
-    # Tìm IP kết nối được (ưu tiên LAN -> fallback Tailscale)
+    # Tìm IP kết nối được (ưu tiên LAN -> fallback Tailscale) — bỏ qua với browse/search phim công khai để chạy tức thì mọi nơi
     active_ip = ""
     conn_via = ""
-    for label, cand_ip in (("LAN", lan_ip), ("Tailscale", ts_ip)):
-        if not cand_ip:
-            continue
-        try:
-            s = socket.create_connection((cand_ip, ssh_port), timeout=2.0)
-            s.close()
-            active_ip = cand_ip
-            conn_via = label
-            break
-        except Exception:
-            pass
+    if act not in ("vn_movie_browse", "vn_movie_search"):
+        for label, cand_ip in (("LAN", lan_ip), ("Tailscale", ts_ip)):
+            if not cand_ip:
+                continue
+            try:
+                s = socket.create_connection((cand_ip, ssh_port), timeout=2.0)
+                s.close()
+                active_ip = cand_ip
+                conn_via = label
+                break
+            except Exception:
+                pass
 
-    if not active_ip:
-        return {"error": f"Không kết nối được Home Server qua cả LAN ({lan_ip}) lẫn Tailscale ({ts_ip})."}
+        if not active_ip:
+            return {"error": f"Không kết nối được Home Server qua cả LAN ({lan_ip}) lẫn Tailscale ({ts_ip})."}
 
     # --- RADARR NATIVE API (P6-06 Movies) ---
     if act in ("radarr_search", "radarr_add", "radarr_list"):
@@ -2616,9 +2636,45 @@ def server_manage(action="status", command="", vault_data=None, query="", tmdb_i
         except Exception as ex:
             return {"error": f"Lỗi Transmission ({active_ip}:{tport}): {ex}"}
 
-    # --- VN MOVIE SEARCH & DIRECT DOWNLOAD (Đa nguồn dự phòng: KKPhim -> OPhim -> NguonC -> ffmpeg trên Server) ---
-    if act in ("vn_movie_search", "vn_movie_download"):
+    # --- VN MOVIE BROWSE / SEARCH / BATCH DOWNLOAD / STATUS (KKPhim -> OPhim -> NguonC + Home Movie Downloader :81) ---
+    if act in ("vn_movie_browse", "vn_movie_search", "vn_movie_download", "vn_movie_status"):
         hdrs_vn = {"User-Agent": "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0.0.0 Mobile Safari/537.36"}
+
+        def _browse_vn_movies(kind="phim-le", lang="long-tieng", limit=10):
+            # kind: 'phim-le' | 'phim-bo' | 'all' ; lang: 'long-tieng' | 'thuyet-minh' | 'vietsub'
+            k_list = ["phim-le", "phim-bo"] if kind == "all" else [kind if kind in ("phim-le", "phim-bo") else "phim-le"]
+            lang_param = lang if lang in ("long-tieng", "thuyet-minh", "vietsub") else "long-tieng"
+            out_items = []
+            seen = set()
+            per_k = max(5, limit // len(k_list))
+            for k in k_list:
+                u = (
+                    f"https://phimapi.com/v1/api/danh-sach/{k}"
+                    f"?page=1&sort_field=modified.time&sort_type=desc&sort_lang={lang_param}&limit={per_k}"
+                )
+                try:
+                    with urllib.request.urlopen(urllib.request.Request(u, headers=hdrs_vn), timeout=8) as r:
+                        sd = json.loads(r.read().decode("utf-8", errors="ignore"))
+                    for it in ((sd.get("data") or {}).get("items") or []):
+                        sl = str(it.get("slug") or "").strip()
+                        if not sl or sl in seen:
+                            continue
+                        seen.add(sl)
+                        ep_cur = str(it.get("episode_current") or "")
+                        out_items.append({
+                            "source": "kkphim",
+                            "type": "Phim Bộ" if k == "phim-bo" else "Phim Lẻ",
+                            "name": it.get("name"),
+                            "origin_name": it.get("origin_name") or "",
+                            "year": it.get("year"),
+                            "lang": it.get("lang") or "",
+                            "quality": it.get("quality") or "",
+                            "episode_current": ep_cur,
+                            "slug": sl,
+                        })
+                except Exception:
+                    continue
+            return out_items[:limit]
 
         def _search_vn_providers(kw):
             enc_kw = urllib.parse.quote_plus(kw)
@@ -2690,26 +2746,30 @@ def server_manage(action="status", command="", vault_data=None, query="", tmdb_i
                     sdata = chosen_srv.get("server_data") or chosen_srv.get("items") or []
                     if not sdata:
                         continue
-                    first_ep = sdata[0]
-                    m3u8 = first_ep.get("link_m3u8") or first_ep.get("m3u8") or ""
-                    # Nếu nguồn chỉ trả embed (như NguonC), thử trích link .m3u8 bên trong trang embed
-                    if not m3u8 and first_ep.get("embed"):
+                    all_eps = []
+                    for idx_e, item_e in enumerate(sdata, 1):
+                        lk = item_e.get("link_m3u8") or item_e.get("m3u8") or ""
+                        if lk:
+                            all_eps.append({"ep_num": idx_e, "name": str(item_e.get("name") or idx_e), "m3u8": lk})
+                    if not all_eps and sdata[0].get("embed"):
                         try:
-                            with urllib.request.urlopen(urllib.request.Request(first_ep["embed"], headers=hdrs_vn), timeout=6) as er:
+                            with urllib.request.urlopen(urllib.request.Request(sdata[0]["embed"], headers=hdrs_vn), timeout=6) as er:
                                 ehtml = er.read().decode("utf-8", errors="ignore")
                             m_m3 = re.search(r'https?://[^\s"\'<>]+\.m3u8[^\s"\'<>]*', ehtml)
                             if m_m3:
-                                m3u8 = m_m3.group(0)
+                                all_eps.append({"ep_num": 1, "name": "1", "m3u8": m_m3.group(0)})
                         except Exception:
                             pass
-                    if m3u8:
+                    if all_eps:
                         return {
                             "source": pname,
-                            "m3u8": m3u8,
+                            "m3u8": all_eps[0]["m3u8"],
+                            "all_episodes": all_eps,
                             "server_name": str(chosen_srv.get("server_name", "VN")).strip(),
                             "available_versions": [e.get("server_name") for e in eps],
-                            "episodes_count": len(sdata),
+                            "episodes_count": len(all_eps),
                             "title": str(movie_obj.get("name") or slug).strip(),
+                            "origin_name": str(movie_obj.get("origin_name") or "").strip(),
                             "year": movie_obj.get("year") or ""
                         }, None
                 except Exception as e:
@@ -2717,14 +2777,60 @@ def server_manage(action="status", command="", vault_data=None, query="", tmdb_i
             return None, last_err or "Không nguồn nào có link m3u8 trực tiếp cho phim này."
 
         try:
+            if act == "vn_movie_status":
+                out_stat = {"host": active_ip, "via": conn_via, "ffmpeg_active": [], "vn_logs": [], "hmd_jobs": []}
+                if ssh_pw and shutil.which("ssh") and shutil.which("sshpass"):
+                    st_cmd = (
+                        "echo '@@FFMPEG@@'; ps -eo pid,etime,args | grep '[f]fmpeg' || true; "
+                        "echo '@@LOGS@@'; for f in /tmp/vn_dl_*.log /tmp/vn_batch_*.log; do "
+                        "[ -f \"$f\" ] && echo \"FILE:$f\" && tail -n 3 \"$f\"; done 2>/dev/null || true; "
+                        "echo '@@RECENT@@'; ls -lht /home/storage/data/media/movies/ 2>/dev/null | head -n 8"
+                    )
+                    sp_st = subprocess.run(
+                        ["sshpass", "-p", ssh_pw, "ssh", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
+                         "-o", "ConnectTimeout=5", "-p", str(ssh_port), f"{ssh_user}@{active_ip}", st_cmd],
+                        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=12
+                    )
+                    out_stat["server_output"] = strip_ansi(sp_st.stdout or "")[:3000]
+                # Kiểm tra thêm hàng đợi Home Movie Downloader (:81) nếu đang chạy
+                try:
+                    with urllib.request.urlopen(f"http://{active_ip}:81/api/jobs", timeout=4) as r81:
+                        j81 = json.loads(r81.read().decode("utf-8", errors="ignore"))
+                        if isinstance(j81, list):
+                            out_stat["hmd_jobs"] = [
+                                {"title": j.get("title"), "status": j.get("status"), "progress": j.get("progress")}
+                                for j in j81[:10]
+                            ]
+                except Exception:
+                    out_stat["hmd_note"] = f"Home Movie Downloader ({active_ip}:81) cần đăng nhập hoặc không kết nối được."
+                return out_stat
+
+            if act == "vn_movie_browse":
+                q_low = f"{query} {quality}".lower()
+                kind = "phim-bo" if any(k in q_low for k in ("phim bộ", "phim bo", "series", "tv", "bộ")) else (
+                    "phim-le" if any(k in q_low for k in ("phim lẻ", "phim le", "movie", "lẻ")) else "all"
+                )
+                lang = "thuyet-minh" if any(k in q_low for k in ("thuyết minh", "thuyet minh")) else (
+                    "vietsub" if "vietsub" in q_low else "long-tieng"
+                )
+                items = _browse_vn_movies(kind=kind, lang=lang, limit=10)
+                return {"mode": "browse_newest", "kind": kind, "lang": lang, "count": len(items), "results": items}
+
             if act == "vn_movie_search":
                 q = str(query or "").strip()
-                if not q:
-                    return {"error": "Thiếu tham số query (tên phim cần tìm)."}
+                q_low = q.lower()
+                # Tự chuyển sang browse thật nếu AI/người dùng gõ từ khóa chung chung thay vì tên phim cụ thể!
+                generic_kws = {"", "hot", "moi", "mới", "hay", "phim moi", "phim mới", "long tieng", "lồng tiếng", "thuyet minh", "thuyết minh", "phim le", "phim lẻ", "phim bo", "phim bộ"}
+                if q_low in generic_kws or re.match(r"^(phim\s+)?(mới|hay|hot|lồng tiếng|long tieng|thuyết minh|thuyet minh)(\s+(mới|hay|hot|lồng tiếng|thuyết minh))?$", q_low):
+                    kind = "phim-bo" if ("bộ" in q_low or "bo" in q_low) else ("phim-le" if ("lẻ" in q_low or "le" in q_low) else "all")
+                    lang = "thuyet-minh" if ("thuyết" in q_low or "thuyet" in q_low) else "long-tieng"
+                    items = _browse_vn_movies(kind=kind, lang=lang, limit=10)
+                    return {"mode": "auto_browse_newest", "kind": kind, "lang": lang, "count": len(items), "results": items}
                 found = _search_vn_providers(q)
                 return {"query": q, "sources_checked": ["kkphim", "ophim", "nguonc"], "count": len(found), "results": found[:12]}
 
             if act == "vn_movie_download":
+                import shlex as _shlex
                 slug = str(url or "").strip()
                 pref_src = ""
                 if not slug and query:
@@ -2741,33 +2847,103 @@ def server_manage(action="status", command="", vault_data=None, query="", tmdb_i
                 if not picked:
                     return {"error": f"Không lấy được link tải m3u8 cho '{slug}' trên cả 3 nguồn ({perr}). Có thể dùng radarr_add để tải bản quốc tế 1080p + phụ đề Việt!"}
 
-                m3u8 = picked["m3u8"]
+                all_eps = picked.get("all_episodes") or [{"ep_num": 1, "name": "1", "m3u8": picked["m3u8"]}]
                 srv_label = picked["server_name"]
                 m_title = picked["title"]
-                m_year = picked["year"]
-                # Làm sạch tên phim: loại bỏ ký tự đặc biệt, thay khoảng trắng bằng dấu gạch ngang, giữ lại ký tự an toàn
-                import unicodedata
-                def slugify(value):
-                    value = unicodedata.normalize('NFKD', str(value)).encode('ascii', 'ignore').decode('ascii')
-                    value = re.sub(r'[^\w\s-]', '', value).strip().lower()
-                    return re.sub(r'[-\s]+', '-', value)
-                
-                clean_title = slugify(f"{m_title} {m_year}")
-                safe_name = re.sub(r'[\\/:*?"<>|]+', "", f"{m_title} ({m_year}) [{srv_label} FHD]").strip()
+                m_origin = picked.get("origin_name") or ""
+                m_year = str(picked.get("year") or "").strip()
+                ep_cnt = len(all_eps)
+
+                # Chọn dải tập cần tải (episodes: "" -> tập 1; "all" -> trọn bộ; "1-10" -> từ tập 1 đến 10; "5" -> tập 5)
+                ep_spec = str(episodes or "").strip().lower()
+                if ep_cnt == 1 or not ep_spec:
+                    selected_eps = [all_eps[0]]
+                elif ep_spec in ("all", "full", "tron bo", "trọn bộ"):
+                    selected_eps = all_eps
+                elif "-" in ep_spec:
+                    parts_r = ep_spec.split("-", 1)
+                    try:
+                        s_i = max(1, int(re.sub(r"\D", "", parts_r[0]) or "1"))
+                        e_i = min(ep_cnt, int(re.sub(r"\D", "", parts_r[1]) or str(ep_cnt)))
+                        selected_eps = [e for e in all_eps if s_i <= e["ep_num"] <= e_i] or [all_eps[0]]
+                    except Exception:
+                        selected_eps = [all_eps[0]]
+                else:
+                    try:
+                        one_i = max(1, min(ep_cnt, int(re.sub(r"\D", "", ep_spec) or "1")))
+                        selected_eps = [all_eps[one_i - 1]]
+                    except Exception:
+                        selected_eps = [all_eps[0]]
+
+                # Chuẩn đặt tên TMDB / Nova Video Player / P6-06 Cinema:
+                def _clean_tmdb_title(raw_t):
+                    s = re.sub(r"\[[^\]]*\]", "", str(raw_t or ""))
+                    s = re.sub(r"\((?:thuyết minh|lồng tiếng|vietsub|fhd|hd|4k|1080p|720p|bản đẹp|full)[^)]*\)", "", s, flags=re.IGNORECASE)
+                    s = re.sub(r'[\\/:*?"<>|]+', " - ", s)
+                    s = re.sub(r"\s+", " ", s).strip(" -.")
+                    return s
+
+                orig_clean = _clean_tmdb_title(m_origin)
+                vn_clean = _clean_tmdb_title(m_title)
+                tmdb_base = orig_clean if (orig_clean and re.search(r"[A-Za-z]{2,}", orig_clean)) else vn_clean
+                if not tmdb_base:
+                    tmdb_base = slug
+                folder_name = f"{tmdb_base} ({m_year})" if re.match(r"^\d{4}$", m_year) else tmdb_base
                 dest_dir = str(download_dir or "/home/storage/data/media/movies").rstrip("/")
-                movie_dir = f"{dest_dir}/{safe_name}"
-                out_file = f"{movie_dir}/{safe_name}.mp4"
-                log_file = f"/tmp/vn_dl_{re.sub(r'[^a-zA-Z0-9_-]', '_', slug)}.log"
+                movie_dir = f"{dest_dir}/{folder_name}"
+                safe_slug = re.sub(r"[^a-zA-Z0-9_-]", "_", slug)
 
                 if not ssh_pw:
                     return {"error": "Thiếu mật khẩu SSH trong secrets.vault."}
 
-                remote_cmd = (
-                    f"command -v ffmpeg >/dev/null 2>&1 || {{ echo 'NO_FFMPEG'; exit 12; }}; "
-                    f"mkdir -p {json.dumps(movie_dir)} && "
-                    f"nohup ffmpeg -y -i {json.dumps(m3u8)} -c copy -bsf:a aac_adtstoasc {json.dumps(out_file)} > {json.dumps(log_file)} 2>&1 < /dev/null & "
-                    f"echo PID=$!"
-                )
+                if len(selected_eps) == 1:
+                    ep_item = selected_eps[0]
+                    file_stem = f"{folder_name} - S01E{ep_item['ep_num']:02d}" if ep_cnt > 1 else folder_name
+                    out_file = f"{movie_dir}/{file_stem}.mp4"
+                    log_file = f"/tmp/vn_dl_{safe_slug}.log"
+                    inner_sh = (
+                        f"ffmpeg -nostdin -y -i {_shlex.quote(ep_item['m3u8'])} -c copy -bsf:a aac_adtstoasc {_shlex.quote(out_file)} "
+                        f"> {_shlex.quote(log_file)} 2>&1 && chmod 666 {_shlex.quote(out_file)}"
+                    )
+                    remote_cmd = (
+                        f"command -v ffmpeg >/dev/null 2>&1 || {{ echo 'NO_FFMPEG'; exit 12; }}; "
+                        f"if pgrep -f {_shlex.quote(out_file)} >/dev/null 2>&1; then echo 'ALREADY_RUNNING'; exit 0; fi; "
+                        f"mkdir -p {_shlex.quote(movie_dir)} && chmod 777 {_shlex.quote(movie_dir)} && "
+                        f"setsid -f sh -c {_shlex.quote(inner_sh)} </dev/null >/dev/null 2>&1; "
+                        f"sleep 0.3; pgrep -n -f {_shlex.quote(out_file)} || echo 'STARTED'"
+                    )
+                else:
+                    # Tải tuần tự nhiều tập (1 tập/lần để nhẹ CPU Intel Atom N270, bỏ qua tập đã tải xong)
+                    log_file = f"/tmp/vn_batch_{safe_slug}.log"
+                    script_file = f"/tmp/vn_batch_{safe_slug}.sh"
+                    out_file = f"{movie_dir}/{folder_name} - S01E{selected_eps[0]['ep_num']:02d}..S01E{selected_eps[-1]['ep_num']:02d}.mp4"
+                    lines_sh = [
+                        "#!/bin/sh",
+                        f"mkdir -p {_shlex.quote(movie_dir)} && chmod 777 {_shlex.quote(movie_dir)}",
+                        f"echo \"=== BAT DAU TAI {len(selected_eps)} TAP: {folder_name} ===\" > {_shlex.quote(log_file)}",
+                    ]
+                    for ep_item in selected_eps:
+                        ep_out = f"{movie_dir}/{folder_name} - S01E{ep_item['ep_num']:02d}.mp4"
+                        lines_sh.append(
+                            f"if [ -s {_shlex.quote(ep_out)} ]; then "
+                            f"echo \"SKIP S01E{ep_item['ep_num']:02d}\" >> {_shlex.quote(log_file)}; "
+                            f"else "
+                            f"echo \"DOWNLOADING S01E{ep_item['ep_num']:02d}...\" >> {_shlex.quote(log_file)}; "
+                            f"ffmpeg -nostdin -y -i {_shlex.quote(ep_item['m3u8'])} -c copy -bsf:a aac_adtstoasc {_shlex.quote(ep_out)} >> {_shlex.quote(log_file)} 2>&1 && "
+                            f"chmod 666 {_shlex.quote(ep_out)} && echo \"DONE S01E{ep_item['ep_num']:02d}\" >> {_shlex.quote(log_file)}; "
+                            f"fi"
+                        )
+                    lines_sh.append(f"echo \"=== HOAN TAT TOAN BO {len(selected_eps)} TAP ===\" >> {_shlex.quote(log_file)}")
+                    import base64 as _b64
+                    b64_script = _b64.b64encode(("\n".join(lines_sh) + "\n").encode("utf-8")).decode("ascii")
+                    remote_cmd = (
+                        f"command -v ffmpeg >/dev/null 2>&1 || {{ echo 'NO_FFMPEG'; exit 12; }}; "
+                        f"if pgrep -f {_shlex.quote(script_file)} >/dev/null 2>&1; then echo 'ALREADY_RUNNING'; exit 0; fi; "
+                        f"echo {_shlex.quote(b64_script)} | base64 -d > {_shlex.quote(script_file)} && chmod +x {_shlex.quote(script_file)} && "
+                        f"setsid -f sh {_shlex.quote(script_file)} </dev/null >/dev/null 2>&1; "
+                        f"sleep 0.3; pgrep -n -f {_shlex.quote(script_file)} || echo 'STARTED_BATCH'"
+                    )
+
                 sp = subprocess.run(
                     [
                         "sshpass", "-p", ssh_pw, "ssh",
@@ -2778,7 +2954,7 @@ def server_manage(action="status", command="", vault_data=None, query="", tmdb_i
                         f"{ssh_user}@{active_ip}",
                         remote_cmd
                     ],
-                    capture_output=True, text=True, timeout=15
+                    stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=15
                 )
                 if "NO_FFMPEG" in (sp.stdout or ""):
                     return {"error": "Máy chủ P6-06 chưa cài ffmpeg. Hãy chạy: server_manage(action='ssh', command='apt update && apt install -y ffmpeg')."}
@@ -2788,17 +2964,131 @@ def server_manage(action="status", command="", vault_data=None, query="", tmdb_i
                     "success": True,
                     "source": picked["source"],
                     "title": m_title,
+                    "origin_name": m_origin,
+                    "tmdb_folder": folder_name,
                     "year": m_year,
                     "audio_version": srv_label,
                     "available_versions": picked["available_versions"],
-                    "episodes_count": picked["episodes_count"],
+                    "episodes_total": ep_cnt,
+                    "episodes_queued": len(selected_eps),
+                    "is_series": ep_cnt > 1,
                     "target_file": out_file,
                     "log_file": log_file,
                     "server_pid": (sp.stdout or "").strip(),
-                    "note": f"Đang tải nền trực tiếp từ nguồn {picked['source']} bằng ffmpeg (-c copy, không tốn CPU) vào thư mục phim trên P6-06-Server!"
+                    "note": (
+                        f"Đang tải tuần tự {len(selected_eps)}/{ep_cnt} tập phim bộ chuẩn TMDB/Nova (`{folder_name} - S01E01..`) trên P6-06!"
+                        if len(selected_eps) > 1
+                        else f"Đang tải nền trực tiếp từ {picked['source']} chuẩn tên TMDB/Nova Video Player (`{folder_name}`)!"
+                    )
                 }
         except Exception as ex:
             return {"error": f"Lỗi nguồn phim Việt: {ex}"}
+
+    # --- YOUTUBE MOVIE DOWNLOAD (Trích luồng 1080p H.264+AAC bằng yt-dlp + node trên máy -> ffmpeg -c copy nền trên P6-06) ---
+    if act == "yt_movie_download":
+        import shlex as _shlex
+        yt_url = str(url or "").strip()
+        if not yt_url or not re.match(r"^https?://", yt_url, re.IGNORECASE):
+            return {"error": "Thiếu đường dẫn YouTube hợp lệ trong tham số url."}
+        yt_bin = shutil.which("yt-dlp")
+        if not yt_bin:
+            return {"error": "Thiếu công cụ yt-dlp trong $PREFIX/bin."}
+        if not ssh_pw:
+            return {"error": "Thiếu mật khẩu SSH trong secrets.vault."}
+        max_h = 720 if "720" in str(quality or "") else 1080
+        fmt = f"bv*[ext=mp4][vcodec^=avc1][height<={max_h}]+ba[ext=m4a]/bv*[height<={max_h}]+ba/b[height<={max_h}]/b"
+        cmd_yt = [yt_bin, "--no-playlist", "--no-warnings"]
+        if shutil.which("node"):
+            cmd_yt += ["--js-runtimes", "node"]
+        cmd_yt += ["-f", fmt, "--print", "%(title)s", "--print", "%(urls)s", yt_url]
+        try:
+            ry = subprocess.run(cmd_yt, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=65)
+        except subprocess.TimeoutExpired:
+            return {"error": "yt-dlp trích xuất link YouTube quá thời gian (65s)."}
+        except Exception as ex:
+            return {"error": f"Lỗi chạy yt-dlp: {ex}"}
+        if ry.returncode != 0:
+            return {"error": f"yt-dlp không lấy được luồng YouTube: {(ry.stderr or ry.stdout)[:300]}"}
+        out_lines = [ln.strip() for ln in (ry.stdout or "").splitlines() if ln.strip()]
+        if len(out_lines) < 2:
+            return {"error": f"yt-dlp không trả về URL luồng hợp lệ: {(ry.stdout or '')[:200]}"}
+        raw_title = out_lines[0]
+        stream_urls = [ln for ln in out_lines[1:] if ln.startswith("http")]
+        if not stream_urls:
+            return {"error": "Không tìm thấy URL luồng video/audio từ yt-dlp."}
+
+        # Làm sạch tên phim chuẩn TMDB / Nova Video Player & chống model truyền nhầm tên phim cũ từ tin nhắn trước!
+        import unicodedata as _ud
+        def _fold_ascii(s):
+            return _ud.normalize("NFKD", str(s or "")).encode("ascii", "ignore").decode("ascii").lower()
+
+        def _clean_yt_title(t):
+            s = re.sub(r"\[[^\]]*\]", "", str(t or ""))
+            s = re.sub(r"\((?:uslt|lt|tm|thuyết minh|lồng tiếng|vietsub|fhd|hd|4k|1080p|full)[^)]*\)", "", s, flags=re.IGNORECASE)
+            s = re.split(r"[|｜•]", s)[0]
+            s = re.sub(r"^(?:phim\s+lẻ\s+hay|phim\s+bộ\s+hay|phim\s+hay|phim\s+lẻ|phim\s+bộ)\s*[:\-–]\s*", "", s.strip(), flags=re.IGNORECASE)
+            s = re.sub(r"\b(phim lẻ|phim bộ|phim hành động|phim võ thuật|phim hay nhất|phim chiếu rạp|thuyết minh|lồng tiếng|vietsub|full hd|fhd|1080p|4k|bản đẹp|full|uslt)\b", "", s, flags=re.IGNORECASE)
+            s = re.sub(r'[\\/:*?"<>|]+', " - ", s)
+            s = re.sub(r"\s+", " ", s).strip(" -.")
+            return s
+
+        yt_clean = _clean_yt_title(raw_title)
+        q_clean = _clean_yt_title(query) if str(query or "").strip() else ""
+        # Nếu AI truyền query nhưng lại là tên tiếng Việt hoàn toàn khác với tiêu đề YouTube (nhầm phim ở tin nhắn cũ) -> ưu tiên tiêu đề thật từ YouTube!
+        if q_clean:
+            q_toks = set(re.findall(r"[a-z0-9]{2,}", _fold_ascii(q_clean))) - {"2024", "2025", "2026", "1080p", "720p", "movie"}
+            r_toks = set(re.findall(r"[a-z0-9]{2,}", _fold_ascii(raw_title)))
+            has_overlap = bool(q_toks & r_toks)
+            looks_vn_stale = bool(re.search(r"\b(lac|loi|hong|kong|phim|tap|thuyet|minh|long|tieng|hanh|dong|vo|thuat|gia|dinh)\b", _fold_ascii(q_clean))) and not has_overlap
+            chosen_name = yt_clean if (looks_vn_stale and yt_clean) else q_clean
+        else:
+            chosen_name = yt_clean
+        if not chosen_name:
+            chosen_name = "YouTube Movie"
+        ep_spec = str(episodes or "").strip()
+        file_stem = f"{chosen_name} - {ep_spec.upper()}" if re.match(r"^s\d+e\d+$", ep_spec, re.IGNORECASE) else chosen_name
+        dest_dir = str(download_dir or "/home/storage/data/media/movies").rstrip("/")
+        movie_dir = f"{dest_dir}/{chosen_name}"
+        out_file = f"{movie_dir}/{file_stem}.mp4"
+        vid_id = re.sub(r"[^a-zA-Z0-9_-]", "_", yt_url.rstrip("/").split("/")[-1].split("?")[0])[:24] or "yt"
+        log_file = f"/tmp/vn_dl_yt_{vid_id}.log"
+
+        if len(stream_urls) >= 2:
+            ff_inputs = f"-i {_shlex.quote(stream_urls[0])} -i {_shlex.quote(stream_urls[1])}"
+        else:
+            ff_inputs = f"-i {_shlex.quote(stream_urls[0])}"
+        inner_sh = (
+            f"ffmpeg -nostdin -y {ff_inputs} -c copy -movflags +faststart {_shlex.quote(out_file)} "
+            f"> {_shlex.quote(log_file)} 2>&1 && chmod 666 {_shlex.quote(out_file)}"
+        )
+        remote_cmd = (
+            f"command -v ffmpeg >/dev/null 2>&1 || {{ echo 'NO_FFMPEG'; exit 12; }}; "
+            f"if pgrep -f {_shlex.quote(out_file)} >/dev/null 2>&1; then echo 'ALREADY_RUNNING'; exit 0; fi; "
+            f"mkdir -p {_shlex.quote(movie_dir)} && chmod 777 {_shlex.quote(movie_dir)} && "
+            f"setsid -f sh -c {_shlex.quote(inner_sh)} </dev/null >/dev/null 2>&1; "
+            f"sleep 0.3; pgrep -n -f {_shlex.quote(out_file)} || echo 'STARTED_YT'"
+        )
+        sp = subprocess.run(
+            ["sshpass", "-p", ssh_pw, "ssh", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
+             "-o", "ConnectTimeout=5", "-p", str(ssh_port), f"{ssh_user}@{active_ip}", remote_cmd],
+            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=15
+        )
+        if "NO_FFMPEG" in (sp.stdout or ""):
+            return {"error": "Máy chủ P6-06 chưa cài ffmpeg."}
+        if sp.returncode != 0:
+            return {"error": f"Không kích hoạt được ffmpeg tải YouTube trên server (exit={sp.returncode}): {(sp.stderr or sp.stdout)[:200]}"}
+        return {
+            "success": True,
+            "source": "youtube",
+            "raw_youtube_title": raw_title,
+            "tmdb_folder": chosen_name,
+            "quality": f"{max_h}p H.264+AAC",
+            "streams_count": len(stream_urls),
+            "target_file": out_file,
+            "log_file": log_file,
+            "server_pid": (sp.stdout or "").strip(),
+            "note": f"Đang kéo trực tiếp phim YouTube ({max_h}p, -c copy nhẹ CPU) vào `{out_file}` trên P6-06! Xem tiến độ bằng `vn_movie_status`."
+        }
 
     if act == "ssh":
         cmd_s = str(command or "").strip()

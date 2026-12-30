@@ -1,0 +1,79 @@
+#!/data/user/0/com.agy/files/usr/bin/bash
+# agy-install-apk — Cài đặt APK qua Shizuku (ưu tiên cài ngầm `pm install -r -S`,
+# nếu HyperOS chặn do thiếu com.miui.guardprovider thì tự động mở màn hình Cài đặt qua `content://media/external/file/<id>`!)
+set -euo pipefail
+
+if [ $# -lt 1 ] || [ -z "$1" ]; then
+    echo "Cách dùng: agy-install-apk <duong_dan_file.apk>" >&2
+    exit 1
+fi
+
+APK="$1"
+if [ ! -f "$APK" ]; then
+    echo "LỖI: Không tìm thấy file APK: $APK" >&2
+    exit 1
+fi
+
+case "$APK" in
+    *.apk|*.APK) ;;
+    *) echo "LỖI: File không phải định dạng .apk: $APK" >&2; exit 1 ;;
+esac
+
+if command -v apksigner >/dev/null 2>&1; then
+    if ! apksigner verify "$APK" >/dev/null 2>&1; then
+        echo "LỖI: File APK chưa được ký hợp lệ (apksigner verify thất bại): $APK" >&2
+        exit 1
+    fi
+fi
+
+SIZE="$(wc -c < "$APK" | tr -d '[:space:]')"
+if [ -z "$SIZE" ] || [ "$SIZE" -le 0 ]; then
+    echo "LỖI: File APK rỗng: $APK" >&2
+    exit 1
+fi
+
+RISH_BIN="$(command -v rish || true)"
+if [ -z "$RISH_BIN" ]; then
+    echo "LỖI: Không tìm thấy công cụ rish (Shizuku)." >&2
+    exit 1
+fi
+
+echo "📦 Đang cài đặt $(basename "$APK") ($SIZE bytes) qua Shizuku stream..."
+OUT="$(timeout 45 "$RISH_BIN" -c "pm install -r -S $SIZE" < "$APK" 2>&1)" && RC=0 || RC=$?
+echo "$OUT"
+
+if [ "$RC" -eq 0 ] && echo "$OUT" | grep -qi "Success"; then
+    echo "✅ CÀI ĐẶT APK THÀNH CÔNG: $(basename "$APK")"
+    exit 0
+fi
+
+# Fallback 2: Mở thẳng giao diện PackageInstaller bằng content:// URI của MediaStore (tránh lỗi file:// bị Android 7+ chặn!)
+REAL_APK="$(realpath "$APK" 2>/dev/null || echo "$APK")"
+REAL_APK="${REAL_APK/#\/sdcard\//\/storage\/emulated\/0\/}"
+ESC_APK="${REAL_APK//\'/\'\'}"
+
+MEDIA_ID="$(timeout 10 "$RISH_BIN" -c "content query --uri content://media/external/file --projection _id --where \"_data='$ESC_APK'\"" 2>/dev/null | sed -n 's/.*_id=\([0-9][0-9]*\).*/\1/p' | head -n 1 || true)"
+if [ -z "$MEDIA_ID" ]; then
+    timeout 6 "$RISH_BIN" -c "am broadcast --user 0 -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d \"file://$REAL_APK\"" >/dev/null 2>&1 || true
+    sleep 1
+    MEDIA_ID="$(timeout 10 "$RISH_BIN" -c "content query --uri content://media/external/file --projection _id --where \"_data='$ESC_APK'\"" 2>/dev/null | sed -n 's/.*_id=\([0-9][0-9]*\).*/\1/p' | head -n 1 || true)"
+fi
+
+if [ -n "$MEDIA_ID" ]; then
+    CONTENT_URI="content://media/external/file/$MEDIA_ID"
+    echo "📲 Cài ngầm bị hệ thống chặn — đang mở hộp thoại Cài đặt APK qua $CONTENT_URI ..."
+    AM_OUT="$(timeout 10 "$RISH_BIN" -c "am start --user 0 -a android.intent.action.VIEW -d '$CONTENT_URI' -t 'application/vnd.android.package-archive' -f 268435457" 2>&1 || true)"
+    echo "$AM_OUT"
+    if echo "$AM_OUT" | grep -q "Starting:" && ! echo "$AM_OUT" | grep -qiE "Error|Exception"; then
+        echo "✅ ĐÃ MỞ HỘP THOẠI CÀI ĐẶT APK LÊN MÀN HÌNH ($CONTENT_URI) — Chú Cuội bấm 'Cài đặt' là xong!"
+        exit 0
+    fi
+fi
+
+if echo "$OUT" | grep -qi "INSTALL_FAILED_USER_RESTRICTED"; then
+    echo "⚠️ HyperOS chặn cài ngầm (thường do gói com.miui.guardprovider đã bị gỡ khỏi User 0). Cài thủ công tại: $REAL_APK" >&2
+    exit 2
+fi
+
+echo "❌ Cài đặt tự động thất bại (exit=$RC). Cài thủ công tại: $REAL_APK" >&2
+exit 1

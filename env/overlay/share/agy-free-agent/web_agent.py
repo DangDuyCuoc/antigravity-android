@@ -490,10 +490,12 @@ HTML_PAGE = r"""<!DOCTYPE html>
     .msg-content li::marker { color: #8b909a; }
     .msg-content blockquote { border-left: 2px solid #484c56; background: rgba(255,255,255,0.025); padding: 7px 12px; margin: 9px 0; border-radius: 0 8px 8px 0; color: #a7acb7; font-size: 0.84rem; }
     .msg-content hr.md-hr { border: none; border-top: 1px solid rgba(255,255,255,0.07); margin: 12px 0; }
-    .md-table-wrap { width: 100%; overflow-x: auto; margin: 10px 0; border-radius: 10px; border: 1px solid rgba(255,255,255,0.075); background: #161719; }
-    .md-table { width: 100%; border-collapse: collapse; font-size: 0.79rem; text-align: left; }
+    .md-table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; border-radius: 10px; border: 1px solid rgba(255,255,255,0.075); background: #161719; }
+    .md-table { width: max-content; min-width: 100%; border-collapse: collapse; font-size: 0.78rem; text-align: left; overflow-wrap: normal; word-break: normal; }
     .md-table thead th { background: #1a1b1e; color: #d8dbe2; font-weight: 600; padding: 7px 10px; border-bottom: 1px solid rgba(255,255,255,0.07); white-space: nowrap; }
-    .md-table tbody td { padding: 7px 10px; border-bottom: 1px solid rgba(255,255,255,0.045); color: #c4c7ce; vertical-align: top; }
+    .md-table tbody td { padding: 7px 10px; border-bottom: 1px solid rgba(255,255,255,0.045); color: #c4c7ce; vertical-align: top; white-space: nowrap; }
+    .md-table tbody td:nth-child(2) { white-space: normal; min-width: 150px; max-width: 240px; }
+    .md-table tbody td code { white-space: nowrap; }
     .md-table tbody tr:nth-child(even) { background: rgba(255,255,255,0.015); }
     .md-table tbody tr:last-child td { border-bottom: none; }
     .tts-ctrl { margin-top: 8px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.06); display: flex; align-items: center; }
@@ -2170,7 +2172,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
         // Markdown Table: header line with | followed by separator line |---|
         if (trimmed.includes('|') && i + 1 < lines.length && /^\s*\|?(\s*:?-{2,}:?\s*\|)+\s*:?-{2,}:?\s*\|?\s*$/.test(lines[i + 1])) {
-          const parseCells = (row) => row.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
+          const parseCells = (row) => row.trim().replace(/^\|/, '').replace(/\|$/, '').replace(/\\\|/g, '\u0000PIPE\u0000').split('|').map(c => c.replace(/\u0000PIPE\u0000/g, '|').trim());
           const headers = parseCells(lines[i]);
           i += 2;
           const rows = [];

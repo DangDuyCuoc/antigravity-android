@@ -1,0 +1,266 @@
+#!/data/user/0/com.agy/files/usr/bin/bash
+# agy-build-apk — Build Android APK trực tiếp trên Antigravity (KHÔNG cần Gradle!)
+# Hỗ trợ:
+#   agy-build-apk web <web_dir> <out.apk> [--app-name "Tên App"] [--package com.agy.webapp]
+#   agy-build-apk android <project_dir> <out.apk>
+set -euo pipefail
+
+ANDROID_JAR="${ANDROID_JAR:-$HOME/.gemini/config/AIAgent/android.jar}"
+JAVAC_BIN="${JAVAC_BIN:-$(command -v javac || echo "$PREFIX/lib/jvm/java-17-openjdk/bin/javac")}"
+KEYTOOL_BIN="${KEYTOOL_BIN:-$(command -v keytool || echo "$PREFIX/lib/jvm/java-17-openjdk/bin/keytool")}"
+KEYSTORE="${AGY_KEYSTORE:-$HOME/.cache/agy_debug.keystore}"
+
+usage() {
+    cat <<EOF
+Cách dùng:
+  agy-build-apk web <thu_muc_web> <file_out.apk> [--app-name "Tên App"] [--package com.agy.tenapp] [--icon icon.png]
+  agy-build-apk android <thu_muc_du_an> <file_out.apk> [--icon icon.png]
+EOF
+    exit 1
+}
+
+[ $# -lt 3 ] && usage
+MODE="$1"; SRC_DIR="$2"; OUT_APK="$3"; shift 3
+
+APP_NAME=""
+PKG_NAME=""
+ICON_PATH=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --app-name) APP_NAME="$2"; shift 2 ;;
+        --package)  PKG_NAME="$2"; shift 2 ;;
+        --icon)     ICON_PATH="$2"; shift 2 ;;
+        *) shift ;;
+    esac
+done
+
+[ -f "$ANDROID_JAR" ] || { echo "LỖI: Không thấy android.jar tại $ANDROID_JAR" >&2; exit 1; }
+[ -x "$JAVAC_BIN" ]   || { echo "LỖI: Không thấy javac tại $JAVAC_BIN" >&2; exit 1; }
+
+BUILD_DIR="$HOME/.cache/agy_apk_build_$$"
+trap 'rm -rf "$BUILD_DIR"' EXIT
+mkdir -p "$BUILD_DIR/gen" "$BUILD_DIR/obj" "$BUILD_DIR/dex" "$(dirname "$OUT_APK")"
+
+if [ "$MODE" = "web" ]; then
+    [ -d "$SRC_DIR" ] || { echo "LỖI: Không thấy thư mục web: $SRC_DIR" >&2; exit 1; }
+    BASE_NAME="$(basename "$(cd "$SRC_DIR" && pwd)")"
+    [ -z "$APP_NAME" ] && APP_NAME="$BASE_NAME"
+    if [ -z "$PKG_NAME" ]; then
+        SLUG="$(python3 -c 'import re,sys; s=re.sub(r"[^a-z0-9]+","",sys.argv[1].lower()); print(s if s and s[0].isalpha() else "app"+s)' "$BASE_NAME")"
+        PKG_NAME="com.agy.${SLUG}"
+    fi
+    APP_DIR="$BUILD_DIR/src/main"
+    PKG_PATH="${PKG_NAME//./\/}"
+    mkdir -p "$APP_DIR/assets/www" "$APP_DIR/res/values" "$APP_DIR/res/mipmap-xxxhdpi" "$APP_DIR/java/$PKG_PATH"
+    cp -r "$SRC_DIR"/. "$APP_DIR/assets/www/"
+
+    # Tự tìm icon PNG trong thư mục web nếu chưa truyền --icon
+    if [ -z "$ICON_PATH" ]; then
+        for cand in "$SRC_DIR/icon.png" "$SRC_DIR/app_icon.png" "$SRC_DIR/logo.png" "$SRC_DIR/favicon.png"; do
+            if [ -f "$cand" ]; then ICON_PATH="$cand"; break; fi
+        done
+    fi
+    if [ -n "$ICON_PATH" ] && [ -f "$ICON_PATH" ]; then
+        cp "$ICON_PATH" "$APP_DIR/res/mipmap-xxxhdpi/ic_launcher.png"
+    else
+        # Tự sinh icon PNG 192x192 sắc nét theo chủ đề tên app (thuần Python stdlib, không bao giờ để robot Android!)
+        python3 - "$APP_NAME" "$APP_DIR/res/mipmap-xxxhdpi/ic_launcher.png" <<'PY'
+import sys, math, zlib, struct
+name = (sys.argv[1] or "App").lower()
+out = sys.argv[2]
+# Chọn bảng màu theo chủ đề app
+if any(k in name for k in ("lộc", "tết", "quay", "may", "xì", "luck", "spin", "wheel")):
+    c1, c2, acc = (198, 28, 36), (122, 10, 22), (251, 191, 36)  # Đỏ son - Vàng kim
+elif any(k in name for k in ("nexus", "space", "phi", "star", "cyber", "ai")):
+    c1, c2, acc = (14, 30, 68), (8, 13, 30), (56, 189, 248)     # Xanh vũ trụ - Cyan neon
+elif any(k in name for k in ("pomo", "timer", "clock", "đồng hồ")):
+    c1, c2, acc = (225, 65, 55), (140, 24, 32), (255, 240, 230) # Đỏ cà chua
+else:
+    c1, c2, acc = (24, 58, 122), (15, 23, 42), (96, 165, 250)   # Xanh hiện đại
+
+W = H = 192
+cx = cy = W / 2.0
+raw = bytearray()
+for y in range(H):
+    raw.append(0)
+    dy = (y - cy) / (H / 2.0)
+    for x in range(W):
+        dx = (x - cx) / (W / 2.0)
+        # Bo góc squircle mềm
+        ax, ay = abs(dx), abs(dy)
+        if ax > 0.72 and ay > 0.72 and ((ax - 0.72) ** 2 + (ay - 0.72) ** 2) > 0.28 ** 2:
+            raw.extend((0, 0, 0, 0))
+            continue
+        t = max(0.0, min(1.0, (dx + dy + 2.0) / 4.0))
+        r = int(c1[0] * (1 - t) + c2[0] * t)
+        g = int(c1[1] * (1 - t) + c2[1] * t)
+        b = int(c1[2] * (1 - t) + c2[2] * t)
+        dist = math.hypot(dx, dy)
+        ang = math.atan2(dy, dx)
+        # Vòng tròn phát sáng + ngôi sao 8 cánh/biểu tượng trung tâm
+        star_r = 0.34 + 0.14 * math.cos(8 * ang)
+        if 0.56 < dist < 0.64 or dist < star_r * 0.65:
+            r, g, b = acc
+        elif dist < 0.56 and abs(math.sin(4 * ang)) < 0.06:
+            r = int(r * 0.6 + acc[0] * 0.4)
+            g = int(g * 0.6 + acc[1] * 0.4)
+            b = int(b * 0.6 + acc[2] * 0.4)
+        raw.extend((r, g, b, 255))
+
+def chunk(tag, data):
+    return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xffffffff)
+
+png = b"\x89PNG\r\n\x1a\n"
+png += chunk(b"IHDR", struct.pack(">IIBBBBB", W, H, 8, 6, 0, 0, 0))
+png += chunk(b"IDAT", zlib.compress(bytes(raw), 9))
+png += chunk(b"IEND", b"")
+open(out, "wb").write(png)
+PY
+    fi
+
+    cat > "$APP_DIR/res/values/strings.xml" <<XML
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">$(python3 -c 'import html,sys; print(html.escape(sys.argv[1]))' "$APP_NAME")</string>
+</resources>
+XML
+
+    cat > "$APP_DIR/AndroidManifest.xml" <<XML
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="$PKG_NAME"
+    android:versionCode="1"
+    android:versionName="1.0">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <application
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:hardwareAccelerated="true"
+        android:usesCleartextTraffic="true">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize"
+            android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
+XML
+
+    cat > "$APP_DIR/java/$PKG_PATH/MainActivity.java" <<JAVA
+package $PKG_NAME;
+
+import android.app.Activity;
+import android.graphics.Color;
+import android.os.Bundle;
+import android.view.View;
+import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+public class MainActivity extends Activity {
+    private WebView webView;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        getWindow().getDecorView().setSystemUiVisibility(
+            View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+            | View.SYSTEM_UI_FLAG_FULLSCREEN
+            | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+        );
+        webView = new WebView(this);
+        webView.setBackgroundColor(Color.parseColor("#0d0e11"));
+        WebSettings ws = webView.getSettings();
+        ws.setJavaScriptEnabled(true);
+        ws.setDomStorageEnabled(true);
+        ws.setDatabaseEnabled(true);
+        ws.setAllowFileAccess(true);
+        ws.setAllowFileAccessFromFileURLs(true);
+        ws.setAllowUniversalAccessFromFileURLs(true);
+        ws.setMediaPlaybackRequiresUserGesture(false);
+        ws.setLoadWithOverviewMode(true);
+        ws.setUseWideViewPort(true);
+        webView.setWebViewClient(new WebViewClient());
+        webView.setWebChromeClient(new WebChromeClient());
+        setContentView(webView);
+        webView.loadUrl("file:///android_asset/www/index.html");
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (webView != null && webView.canGoBack()) {
+            webView.goBack();
+        } else {
+            super.onBackPressed();
+        }
+    }
+}
+JAVA
+elif [ "$MODE" = "android" ]; then
+    APP_DIR="$SRC_DIR/app/src/main"
+    [ -f "$APP_DIR/AndroidManifest.xml" ] || APP_DIR="$SRC_DIR/src/main"
+    [ -f "$APP_DIR/AndroidManifest.xml" ] || { echo "LỖI: Không tìm thấy AndroidManifest.xml trong $SRC_DIR" >&2; exit 1; }
+else
+    usage
+fi
+
+echo "[1/5] Biên dịch tài nguyên (aapt2 compile)..."
+RES_ZIP="$BUILD_DIR/res.zip"
+if [ -d "$APP_DIR/res" ] && [ -n "$(ls -A "$APP_DIR/res" 2>/dev/null)" ]; then
+    aapt2 compile --dir "$APP_DIR/res" -o "$RES_ZIP"
+    LINK_INPUTS=("$RES_ZIP")
+else
+    LINK_INPUTS=()
+fi
+
+echo "[2/5] Liên kết tài nguyên & assets (aapt2 link)..."
+LINK_ARGS=(
+    -o "$BUILD_DIR/unsigned.apk"
+    -I "$ANDROID_JAR"
+    --manifest "$APP_DIR/AndroidManifest.xml"
+    --java "$BUILD_DIR/gen"
+    --min-sdk-version 21
+    --target-sdk-version 34
+)
+[ -d "$APP_DIR/assets" ] && LINK_ARGS+=(-A "$APP_DIR/assets")
+aapt2 link "${LINK_ARGS[@]}" "${LINK_INPUTS[@]}"
+
+echo "[3/5] Biên dịch Java (javac)..."
+find "$APP_DIR/java" "$BUILD_DIR/gen" -name "*.java" 2>/dev/null > "$BUILD_DIR/sources.txt"
+"$JAVAC_BIN" --release 11 -classpath "$ANDROID_JAR" -d "$BUILD_DIR/obj" @"$BUILD_DIR/sources.txt"
+
+echo "[4/5] Chuyển bytecode sang DEX (d8)..."
+d8 --min-api 21 --lib "$ANDROID_JAR" --output "$BUILD_DIR/dex" $(find "$BUILD_DIR/obj" -name "*.class")
+
+echo "[5/5] Đóng gói & ký chữ ký APK (apksigner)..."
+python3 - "$BUILD_DIR/unsigned.apk" "$BUILD_DIR/dex/classes.dex" <<'PY'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], 'a', compression=zipfile.ZIP_DEFLATED) as zf:
+    zf.write(sys.argv[2], 'classes.dex')
+PY
+
+if [ ! -f "$KEYSTORE" ]; then
+    mkdir -p "$(dirname "$KEYSTORE")"
+    "$KEYTOOL_BIN" -genkeypair -v \
+        -keystore "$KEYSTORE" -storepass android \
+        -alias androiddebugkey -keypass android \
+        -keyalg RSA -keysize 2048 -validity 10000 \
+        -dname "CN=Antigravity,O=Android,C=VN" >/dev/null 2>&1
+fi
+
+apksigner sign \
+    --ks "$KEYSTORE" --ks-pass pass:android --key-pass pass:android \
+    --ks-key-alias androiddebugkey \
+    --out "$OUT_APK" "$BUILD_DIR/unsigned.apk"
+
+apksigner verify "$OUT_APK"
+echo "✅ BUILD APK THÀNH CÔNG: $OUT_APK"
+ls -lh "$OUT_APK"

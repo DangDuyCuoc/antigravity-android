@@ -107,12 +107,17 @@ PROVIDER_CONFIG_FILE = os.path.join(AI_DIR, "provider_config.json")
 
 LESSONS_FILE = os.path.join(AI_DIR, "lessons.md")
 
-def load_lessons_text(max_chars=3200):
+def load_lessons_text(max_chars=4800):
     try:
         if os.path.isfile(LESSONS_FILE):
             txt = open(LESSONS_FILE, "r", encoding="utf-8", errors="ignore").read().strip()
             if txt:
-                return "\n\n[SỔ KINH NGHIỆM BẮT BUỘC TUÂN THỦ — KHÔNG LẶP LẠI LỖI CŨ]\n" + txt[:max_chars]
+                if len(txt) > max_chars:
+                    # Giữ cả phần đầu (nguyên tắc lõi) lẫn phần cuối (bài học mới nhất) thay vì cắt cụt đuôi!
+                    head_n = int(max_chars * 0.65)
+                    tail_n = max_chars - head_n - 20
+                    txt = txt[:head_n].rstrip() + "\n...\n" + txt[-tail_n:].lstrip()
+                return "\n\n[SỔ KINH NGHIỆM BẮT BUỘC TUÂN THỦ — KHÔNG LẶP LẠI LỖI CŨ]\n" + txt
     except Exception:
         pass
     return ""
@@ -120,13 +125,14 @@ def load_lessons_text(max_chars=3200):
 
 PLAYBOOKS_DIR = os.path.join(AI_DIR, "playbooks")
 _PLAYBOOK_TRIGGERS = (
+    ("ci_android_native.md", ("apk", "webview", "libnative", "agy-build-apk", "ci", "actions", "workflow", "ndk", "rust", "cargo", "ffmpeg", "meson", "uniffi", "gradle", "gradlew", "gh-watch-apk", "native", ".so", "abi")),
+    ("coding_debug.md", ("code", "python", "bash", "script", "lỗi", "bug", "debug", "build", "apk", "git", "github", "web", "html", "css", "js", "api", "nâng cấp", "tối ưu", "sửa hàm", "dự án", "project")),
     ("files_android.md", ("file", "tệp", "download", "sdcard", "dọn", "đổi tên", "rename", "video", "mp4", "mp3", "thư mục", "ảnh", "media", "backup")),
     ("server_ha_net.md", ("server", "p6-06", "ssh", "docker", "radarr", "transmission", "phim", "home assistant", "ha ", "điện năng", "evn", "quét mạng", "scan", "lan", "wifi", "ip ", "mac ", "adguard")),
-    ("coding_debug.md", ("code", "python", "bash", "script", "lỗi", "bug", "debug", "build", "apk", "git", "github", "web", "html", "js", "api", "nâng cấp", "tối ưu", "sửa hàm")),
     ("hardware_auto.md", ("amply", "nguồn xung", "mạch", "tụ ", "mosfet", "ic ", "tv", "loa", "pc", "laptop", "ram", "ssd", "bios", "ô tô", "xe ", "ắc quy", "obd", "adb", "màn hình xe")),
 )
 
-def _load_relevant_playbook(messages_payload=None, max_chars=1600):
+def _load_relevant_playbook(messages_payload=None, max_chars=3800):
     if not messages_payload or not os.path.isdir(PLAYBOOKS_DIR):
         return ""
     user_text = ""
@@ -149,15 +155,46 @@ def _load_relevant_playbook(messages_payload=None, max_chars=1600):
     combined = "\n\n".join(picked)[:max_chars]
     return "\n\n" + combined
 
+_SECRET_LESSON_RE = re.compile(
+    r"(AIza[0-9A-Za-z_-]{16,}|ghp_[0-9A-Za-z]{16,}|github_pat_[0-9A-Za-z_]{16,}|gsk_[0-9A-Za-z]{16,}|sk-or-v1-[0-9a-f]{16,}|eyJhbGci[0-9A-Za-z_.-]{20,})",
+    re.IGNORECASE,
+)
+
+_LESSON_STOPWORDS = {
+    "chú", "cuội", "dặn", "ghi", "nhớ", "giúp", "quy", "tắc", "tuyệt", "đối",
+    "toàn", "bộ", "hoặc", "bất", "kỳ", "phần", "nào", "của", "các", "mọi",
+    "khi", "cho", "với", "trả", "lời", "phản", "hồi", "câu", "nội", "dung",
+}
+
+def _lesson_tokens(s):
+    s = re.sub(r"^\[[^\]]+\]\s*", "", s or "")
+    toks = re.findall(r"[a-z0-9àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ_]{2,}", s.lower())
+    filtered = {t for t in toks if t not in _LESSON_STOPWORDS}
+    return filtered or set(toks)
+
 def append_lesson(rule_text):
     rule = re.sub(r"\s+", " ", str(rule_text or "")).strip().lstrip("-•* ").strip()
     if not rule or len(rule) < 8:
         return {"ok": False, "error": "Nội dung bài học quá ngắn."}
+    if _SECRET_LESSON_RE.search(rule):
+        return {"ok": False, "error": "CHẶN BẢO MẬT: Không được lưu API key/token vào lessons.md."}
     existing = ""
     if os.path.isfile(LESSONS_FILE):
         existing = open(LESSONS_FILE, "r", encoding="utf-8", errors="ignore").read()
     if rule.lower() in existing.lower():
-        return {"ok": True, "message": "Bài học này đã có sẵn trong lessons.md."}
+        return {"ok": True, "duplicate": True, "message": "Bài học này đã có sẵn trong lessons.md."}
+    new_toks = _lesson_tokens(rule)
+    if len(new_toks) >= 2:
+        for line in existing.splitlines():
+            line_s = line.strip().lstrip("-•* ").strip()
+            if len(line_s) < 8 or line_s.startswith("#"):
+                continue
+            old_toks = _lesson_tokens(line_s)
+            if not old_toks:
+                continue
+            overlap = len(new_toks & old_toks) / float(min(len(new_toks), len(old_toks)))
+            if overlap >= 0.55:
+                return {"ok": True, "duplicate": True, "message": f"Bài học tương tự đã tồn tại trong lessons.md: {line_s[:100]}"}
     with open(LESSONS_FILE, "a", encoding="utf-8") as f:
         if existing and not existing.endswith("\n"):
             f.write("\n")
@@ -1153,17 +1190,18 @@ TOOLS_DECLARATION = [
             },
             {
                 "name": "server_manage",
-                "description": "Quản trị máy chủ nội bộ & kho phim P6-06 Movies (tự đọc thông tin/API Key/SSH từ secrets.vault; LƯU Ý: Radarr :7878, Bazarr :6767, Prowlarr :9696, Transmission :9091, AdGuard :3000, FileBrowser :8080 chạy trực tiếp bằng systemd Linux, KHÔNG phải Docker!). Hỗ trợ: 'status' (kiểm tra tất cả dịch vụ + CPU/RAM/HDD/Docker/failed), 'ssh', 'vault_summary', 'radarr_search' / 'radarr_add' / 'radarr_list' (tìm & tải phim quốc tế 1080p qua Radarr), 'transmission_list' / 'transmission_add' (quản lý torrent), 'vn_movie_search' / 'vn_movie_download' (ƯU TIÊN DÙNG khi cần tìm & tải phim LỒNG TIẾNG / THUYẾT MINH tiếng Việt FHD thẳng vào /home/storage/data/media/movies/ trên server bằng ffmpeg!).",
+                "description": "Quản trị máy chủ nội bộ & kho phim P6-06 Movies (tự đọc thông tin/API Key/SSH từ secrets.vault; Radarr :7878, Bazarr :6767, Prowlarr :9696, Transmission :9091, AdGuard :3000, FileBrowser :8080, Home Movie Downloader :81). Hỗ trợ: 'status', 'ssh', 'vault_summary', 'radarr_search'/'radarr_add'/'radarr_list', 'transmission_list'/'transmission_add', 'vn_movie_browse' (duyệt phim Lồng Tiếng/Thuyết Minh MỚI CẬP NHẬT), 'vn_movie_search' (tìm theo tên phim), 'vn_movie_download' (tải phim lẻ/phim bộ chuẩn TMDB), 'yt_movie_download' (tải phim từ link YouTube 1080p H.264+AAC thẳng về P6-06 chuẩn tên TMDB), 'vn_movie_status' (xem tiến độ tải phim trên P6-06 + Home Movie Downloader :81).",
                 "parameters": {
                     "type": "OBJECT",
                     "properties": {
-                        "action": {"type": "STRING", "description": "'status' | 'ssh' | 'vault_summary' | 'radarr_search' | 'radarr_add' | 'radarr_list' | 'transmission_list' | 'transmission_add' | 'vn_movie_search' | 'vn_movie_download'"},
+                        "action": {"type": "STRING", "description": "'status' | 'ssh' | 'vault_summary' | 'radarr_search' | 'radarr_add' | 'radarr_list' | 'transmission_list' | 'transmission_add' | 'vn_movie_browse' | 'vn_movie_search' | 'vn_movie_download' | 'yt_movie_download' | 'vn_movie_status'"},
                         "command": {"type": "STRING", "description": "Lệnh bash khi action='ssh'."},
-                        "query": {"type": "STRING", "description": "Tên phim cần tìm khi dùng radarr_search, radarr_add, vn_movie_search, vn_movie_download."},
+                        "query": {"type": "STRING", "description": "Tên phim cần tìm, bộ lọc 'phim le'/'phim bo' (vn_movie_browse), hoặc TÊN PHIM CHUẨN TMDB kèm năm 'Tên Phim (Năm)' khi dùng yt_movie_download."},
                         "tmdb_id": {"type": "INTEGER", "description": "Mã TMDB của phim khi action='radarr_add'."},
-                        "quality": {"type": "STRING", "description": "Chất lượng ('1080p', '720p', '720p/1080p') cho radarr_add, hoặc phiên bản âm thanh ('thuyet minh', 'long tieng', 'vietsub') cho vn_movie_download."},
-                        "url": {"type": "STRING", "description": "Link magnet/.torrent khi action='transmission_add', hoặc slug phim khi action='vn_movie_download'."},
-                        "download_dir": {"type": "STRING", "description": "Thư mục lưu tùy chọn (mặc định /home/storage/data/media/movies cho vn_movie_download)."}
+                        "quality": {"type": "STRING", "description": "Chất lượng ('1080p', '720p') cho radarr_add/yt_movie_download, hoặc âm thanh ('long tieng', 'thuyet minh', 'vietsub') cho vn_movie_browse/vn_movie_download."},
+                        "url": {"type": "STRING", "description": "Link magnet/.torrent (transmission_add), slug phim (vn_movie_download), hoặc link YouTube youtu.be/youtube.com (yt_movie_download)."},
+                        "episodes": {"type": "STRING", "description": "Tập cần tải cho phim bộ: '1', 'all', '1-10' (vn_movie_download), hoặc 'S01E01' (yt_movie_download)."},
+                        "download_dir": {"type": "STRING", "description": "Thư mục lưu tùy chọn (mặc định /home/storage/data/media/movies)."}
                     },
                     "required": ["action"]
                 }
@@ -1590,10 +1628,17 @@ def describe_tool_action(tool_name, args):
             return "Transmission: Xem tiến độ tải torrent"
         if act == "transmission_add":
             return "Transmission: Đẩy link torrent vào tải"
+        if act == "vn_movie_browse":
+            return f"Phim Việt: Duyệt phim mới ({args.get('quality') or 'lồng tiếng'})"
         if act == "vn_movie_search":
             return f"Phim Việt: Tìm '{str(args.get('query', ''))[:35]}'"
         if act == "vn_movie_download":
-            return f"Phim Việt: Tải thẳng FHD ({args.get('query') or args.get('url') or 'phim'}) về Server"
+            ep_s = f" [tập {args.get('episodes')}]" if args.get("episodes") else ""
+            return f"Phim Việt: Tải thẳng FHD ({args.get('query') or args.get('url') or 'phim'}){ep_s} về Server"
+        if act == "yt_movie_download":
+            return f"YouTube: Tải phim ({args.get('query') or '1080p'}) thẳng về P6-06"
+        if act == "vn_movie_status":
+            return "Phim Việt: Kiểm tra tiến độ tải trên P6-06"
         return "Kiểm tra toàn bộ dịch vụ máy chủ (secrets.vault)"
     return f"Thực thi công cụ: {tool_name}"
 
@@ -2422,7 +2467,8 @@ def execute_tool(tool_name, args, emit=None, step_id=None, cancel_event=None, se
             tmdb_id=args.get("tmdb_id"),
             quality=args.get("quality", ""),
             url=args.get("url", ""),
-            download_dir=args.get("download_dir", "")
+            download_dir=args.get("download_dir", ""),
+            episodes=args.get("episodes", "")
         )
 
     return {"error": f"Công cụ '{tool_name}' không xác định."}
