@@ -128,10 +128,14 @@ public final class FreeAgentHost {
         final Runnable longPressTask = new Runnable() {
             @Override
             public void run() {
-                if (!dragging[0] && freeModeActive && freeWebView != null) {
+                if (!dragging[0]) {
                     longPressTriggered[0] = true;
-                    Toast.makeText(activity, "Đang tải lại Free AI Agent...", Toast.LENGTH_SHORT).show();
-                    ensureServerAndLoad(true);
+                    if (freeModeActive && freeWebView != null) {
+                        Toast.makeText(activity, "Đang tải lại Free AI Agent...", Toast.LENGTH_SHORT).show();
+                        ensureServerAndLoad(true);
+                    } else {
+                        toggleMode();
+                    }
                 }
             }
         };
@@ -174,7 +178,11 @@ public final class FreeAgentHost {
                                     .putFloat(KEY_BTN_Y, v.getY())
                                     .apply();
                         } else if (!longPressTriggered[0] && e.getActionMasked() == MotionEvent.ACTION_UP) {
-                            toggleMode();
+                            if (freeModeActive) {
+                                toggleMode();
+                            } else {
+                                com.agy.ui.ModelGatewayDialog.show(activity, () -> applyButtonStyle(false));
+                            }
                         }
                         return true;
                 }
@@ -310,10 +318,14 @@ public final class FreeAgentHost {
             bg.setColor(0xE64C1D95); // Deep purple translucent
             bg.setStroke(dp(1), 0xFFC084FC);
             switchButton.setText("✦ AGY");
+        } else if (new com.agy.core.ModelGateway(activity).enabled()) {
+            bg.setColor(0xE678350F); // Deep amber translucent when External AI Gateway is active
+            bg.setStroke(dp(1), 0xFFF59E0B);
+            switchButton.setText("⚡ API ON");
         } else {
             bg.setColor(0xE60C4A6E); // Deep sky translucent
             bg.setStroke(dp(1), 0xFF38BDF8);
-            switchButton.setText("⚡ Free");
+            switchButton.setText("⚡ API");
         }
         switchButton.setBackground(bg);
     }
@@ -321,6 +333,7 @@ public final class FreeAgentHost {
     /** Reveal the floating switcher button once splash is dismissed. */
     public void showSwitcherButton() {
         if (switchButton != null && !destroyed) {
+            applyButtonStyle(freeModeActive);
             switchButton.setVisibility(View.VISIBLE);
             if (termButton != null) { termButton.setVisibility(View.VISIBLE); }
             switchButton.bringToFront();

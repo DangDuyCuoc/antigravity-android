@@ -137,6 +137,15 @@ public final class AndroidBridge {
         }
     }
 
+    @JavascriptInterface
+    public void showModelGateway(String token) {
+        if (!matchesNativeBridgeToken(token)) {
+            Log.w(TAG, "showModelGateway ignored: invalid native bridge token");
+            return;
+        }
+        ui.showModelGateway();
+    }
+
     private boolean matchesNativeBridgeToken(String candidate) {
         if (candidate == null) {
             return false;

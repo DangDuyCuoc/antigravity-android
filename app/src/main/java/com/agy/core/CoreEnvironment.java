@@ -78,5 +78,6 @@ public final class CoreEnvironment {
         // RuntimeManager.coreCommand() already preloads it into language_server via the
         // glibc loader's CLI argument: --preload <path>/liblse_compat.so.
         env.remove("LD_PRELOAD");
+        new ModelGateway(rm.appContext()).apply(env);
     }
 }

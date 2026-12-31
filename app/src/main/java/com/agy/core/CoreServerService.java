@@ -156,8 +156,42 @@ public final class CoreServerService extends Service {
         super.onDestroy();
     }
 
+    public static final String ACTION_RELAUNCH = "com.agy.action.RELAUNCH_CORE";
+
+    public static void requestRelaunch(android.content.Context context) {
+        Intent i = new Intent(context.getApplicationContext(), CoreServerService.class);
+        i.setAction(ACTION_RELAUNCH);
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            context.getApplicationContext().startForegroundService(i);
+        } else {
+            context.getApplicationContext().startService(i);
+        }
+    }
+
+    private void relaunchCoreProcess() {
+        Log.i(TAG, "Relaunching core process with updated ModelGateway environment...");
+        CoreRuntimeState.restarting = true;
+        CoreRuntimeState.serverUrl = null;
+        CoreRuntimeState.lastError = null;
+        if (supervisor != null) {
+            supervisor.stop();
+        }
+        supervisor = new CoreProcessSupervisor(this, runtime, openUrlWatcher, logBuffer,
+                this::onSupervisorTerminated);
+        supervisor.start();
+        mainHandler.postDelayed(() -> {
+            com.agy.ui.MainActivity act = com.agy.ui.MainActivity.activeActivity;
+            if (act != null && !act.isFinishing()) {
+                act.recreate();
+            }
+        }, 2500);
+    }
+
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && ACTION_RELAUNCH.equals(intent.getAction())) {
+            relaunchCoreProcess();
+        }
         return START_STICKY;
     }
 

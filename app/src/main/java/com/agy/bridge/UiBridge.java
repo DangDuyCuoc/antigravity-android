@@ -21,6 +21,14 @@ public final class UiBridge {
         this.activityRef = activity != null ? new WeakReference<MainActivity>(activity) : null;
     }
 
+    public void showModelGateway() {
+        final MainActivity host = this.activityRef != null ? this.activityRef.get() : null;
+        if (host == null) {
+            return;
+        }
+        host.runOnUiThread(() -> com.agy.ui.ModelGatewayDialog.show(host));
+    }
+
     public void onUiReady() {
         Log.i(TAG, "onUiReady() received from JavaScript; posting dismissSplash");
         final MainActivity host = this.activityRef != null ? this.activityRef.get() : null;
