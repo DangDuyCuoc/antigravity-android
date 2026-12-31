@@ -32,7 +32,10 @@ public final class CustomProviderProxy {
     }
 
     public static File getNodeBin(Context context) {
-        return new File(context.getApplicationContext().getFilesDir(), "usr/bin/node");
+        File files = context.getApplicationContext().getFilesDir();
+        File wrapper = new File(files, "runtime/bin/node");
+        if (wrapper.isFile() && wrapper.canExecute()) return wrapper;
+        return new File(files, "usr/bin/node");
     }
 
     public static boolean isInstalled(Context context) {
@@ -48,6 +51,19 @@ public final class CustomProviderProxy {
         }
     }
 
+    private static void applyNodeEnv(Context context, ProcessBuilder pb) {
+        File files = context.getApplicationContext().getFilesDir();
+        File prefix = new File(files, "usr");
+        pb.environment().put("HOME", files.getAbsolutePath());
+        pb.environment().put("PREFIX", prefix.getAbsolutePath());
+        pb.environment().put("LD_LIBRARY_PATH", new File(prefix, "lib").getAbsolutePath());
+        pb.environment().put("PATH", new File(prefix, "bin").getAbsolutePath() + ":/system/bin");
+        pb.environment().put("OPENSSL_CONF", new File(prefix, "etc/tls/openssl.cnf").getAbsolutePath());
+        pb.environment().put("SSL_CERT_FILE", new File(prefix, "etc/tls/cert.pem").getAbsolutePath());
+        pb.environment().put("CURL_CA_BUNDLE", new File(prefix, "etc/tls/cert.pem").getAbsolutePath());
+        pb.environment().remove("LD_PRELOAD");
+    }
+
     /**
      * Ensures the loopback proxy is running before language_server launches.
      * Returns immediately if already listening; otherwise starts it and waits up to waitMs.
@@ -60,6 +76,11 @@ public final class CustomProviderProxy {
         }
         try {
             File files = context.getApplicationContext().getFilesDir();
+            // Clear stale start.lock if proxy is not listening
+            File staleLock = new File(files, ".gemini/antigravity/.ide-proxy/start.lock");
+            if (staleLock.isFile()) {
+                staleLock.delete();
+            }
             File node = getNodeBin(context);
             File script = getScriptFile(context);
             ProcessBuilder pb = new ProcessBuilder(
@@ -69,18 +90,13 @@ public final class CustomProviderProxy {
                     "--port", String.valueOf(PORT)
             );
             pb.directory(script.getParentFile().getParentFile());
-            pb.environment().put("HOME", files.getAbsolutePath());
-            pb.environment().put("PREFIX", new File(files, "usr").getAbsolutePath());
-            String curPath = System.getenv("PATH");
-            pb.environment().put("PATH",
-                    new File(files, "usr/bin").getAbsolutePath()
-                            + (curPath == null || curPath.isEmpty() ? "" : ":" + curPath));
+            applyNodeEnv(context, pb);
             Process p = pb.start();
-            p.waitFor(Math.max(1000L, waitMs), TimeUnit.MILLISECONDS);
+            p.waitFor(Math.max(2500L, waitMs), TimeUnit.MILLISECONDS);
         } catch (Exception e) {
             Log.w(TAG, "Failed to start custom provider proxy: " + e.getMessage());
         }
-        long deadline = System.currentTimeMillis() + Math.min(2000L, waitMs);
+        long deadline = System.currentTimeMillis() + Math.min(3000L, waitMs);
         while (System.currentTimeMillis() < deadline) {
             if (isRunning()) {
                 Log.i(TAG, "Custom provider loopback proxy ready at " + ENDPOINT);
@@ -95,13 +111,12 @@ public final class CustomProviderProxy {
         if (!isInstalled(context)) return;
         new Thread(() -> {
             try {
-                File files = context.getApplicationContext().getFilesDir();
                 File node = getNodeBin(context);
                 File script = getScriptFile(context);
                 ProcessBuilder pb = new ProcessBuilder(
                         node.getAbsolutePath(), script.getAbsolutePath(), "stop");
                 pb.directory(script.getParentFile().getParentFile());
-                pb.environment().put("HOME", files.getAbsolutePath());
+                applyNodeEnv(context, pb);
                 Process p = pb.start();
                 p.waitFor(2000, TimeUnit.MILLISECONDS);
             } catch (Exception e) {

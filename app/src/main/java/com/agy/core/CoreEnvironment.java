@@ -78,10 +78,16 @@ public final class CoreEnvironment {
         // RuntimeManager.coreCommand() already preloads it into language_server via the
         // glibc loader's CLI argument: --preload <path>/liblse_compat.so.
         env.remove("LD_PRELOAD");
-        new ModelGateway(rm.appContext()).apply(env);
-        if (!env.containsKey("AGY_LLM_GATEWAY_URL") && CustomProviderProxy.isRunning()) {
+        if (CustomProviderProxy.isRunning()) {
+            env.remove("AGY_LLM_GATEWAY_URL");
+            env.remove("AGY_LLM_GATEWAY_WIRE_PROTOCOL");
+            env.remove("AGY_LLM_GATEWAY_API_KEY");
+            env.remove("AGY_LLM_GATEWAY_MODELS");
+            env.remove("AGY_LLM_GATEWAY_HEADERS");
             env.put("CLOUD_CODE_URL", CustomProviderProxy.ENDPOINT);
             Log.i(TAG, "Unified Custom Providers proxy ACTIVE -> CLOUD_CODE_URL=" + CustomProviderProxy.ENDPOINT);
+        } else {
+            new ModelGateway(rm.appContext()).apply(env);
         }
     }
 }

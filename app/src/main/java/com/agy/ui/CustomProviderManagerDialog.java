@@ -34,10 +34,10 @@ public final class CustomProviderManagerDialog {
         if (!CustomProviderProxy.isRunning()) {
             Toast.makeText(host, "Đang khởi động Custom Providers Proxy...", Toast.LENGTH_SHORT).show();
             new Thread(() -> {
-                boolean ok = CustomProviderProxy.ensureStartedSync(host, 4000);
+                boolean ok = CustomProviderProxy.ensureStartedSync(host, 5000);
                 host.runOnUiThread(() -> {
                     if (ok) openWebDialog(host);
-                    else ModelGatewayDialog.show(host);
+                    else Toast.makeText(host, "Chưa bật được Proxy (50999). Thử mở lại sau vài giây.", Toast.LENGTH_LONG).show();
                 });
             }, "CustomProviderProxyBoot").start();
             return;
@@ -50,12 +50,12 @@ public final class CustomProviderManagerDialog {
     private static void openWebDialog(Activity host) {
         String mgmtUrl = CustomProviderProxy.getManagementUrl(host);
         if (mgmtUrl == null) {
-            ModelGatewayDialog.show(host);
+            Toast.makeText(host, "Không tìm thấy state.json của Proxy.", Toast.LENGTH_SHORT).show();
             return;
         }
 
         DisplayMetrics dm = host.getResources().getDisplayMetrics();
-        int webHeight = Math.round(dm.heightPixels * 0.72f);
+        int webHeight = Math.round(dm.heightPixels * 0.74f);
 
         LinearLayout container = new LinearLayout(host);
         container.setOrientation(LinearLayout.VERTICAL);
@@ -88,11 +88,10 @@ public final class CustomProviderManagerDialog {
         AlertDialog dialog = new AlertDialog.Builder(host)
                 .setTitle("Custom Providers & APIs")
                 .setView(container)
-                .setPositiveButton("Đóng & Làm mới Model", (d, w) -> {
+                .setPositiveButton("Lưu & Làm mới Model", (d, w) -> {
                     Toast.makeText(host, "Đang đồng bộ danh sách model...", Toast.LENGTH_SHORT).show();
                     CoreServerService.requestRelaunch(host.getApplicationContext());
                 })
-                .setNeutralButton("Gateway Cũ", (d, w) -> ModelGatewayDialog.show(host))
                 .setNegativeButton("Đóng", null)
                 .create();
 
