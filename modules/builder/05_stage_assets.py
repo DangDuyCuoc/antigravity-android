@@ -62,6 +62,12 @@ def stage_assets(staging_dir, no_bypass=False):
     shutil.copytree(env_src, env_dst)
     print(f"[OK] Staged env assets.")
 
+    cp_zip_src = os.path.join(PROJECT_ROOT, "config", "custom-providers.zip")
+    if os.path.isfile(cp_zip_src):
+        cp_zip_dst = os.path.join(assets_dir, "custom-providers.zip")
+        shutil.copy2(cp_zip_src, cp_zip_dst)
+        print(f"[OK] Staged custom-providers.zip ({os.path.getsize(cp_zip_dst)} bytes).")
+
     print(f"[OK] Staged all assets into {assets_dir}")
     return assets_dir
 

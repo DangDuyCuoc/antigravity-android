@@ -3,9 +3,10 @@ package com.agy.ui;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Intent;
 import android.graphics.Color;
+import android.net.Uri;
 import android.util.DisplayMetrics;
-import android.view.WindowManager;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -16,9 +17,10 @@ import com.agy.core.CoreServerService;
 import com.agy.core.CustomProviderProxy;
 
 /**
- * Displays the embedded LandmineHQ Antigravity Model Manager WebUI inside a secure
- * native dialog so the user can add/edit API providers, discover models, test keys,
- * and manage Google Account Pools directly inside the Android app.
+ * Displays the embedded vahapogut Antigravity Model Manager WebUI inside a native
+ * dialog so the user can add/edit API providers, configure fallback chains,
+ * test models, inspect diagnostics, and manage Google Account Pools & Quotas
+ * directly inside the Android app (100% English).
  */
 public final class CustomProviderManagerDialog {
 
@@ -32,7 +34,7 @@ public final class CustomProviderManagerDialog {
         }
 
         if (!CustomProviderProxy.isRunning()) {
-            Toast.makeText(host, "Đang khởi động Custom Providers Proxy...", Toast.LENGTH_SHORT).show();
+            Toast.makeText(host, "Đang khởi động Model Manager Proxy...", Toast.LENGTH_SHORT).show();
             new Thread(() -> {
                 boolean ok = CustomProviderProxy.ensureStartedSync(host, 5000);
                 host.runOnUiThread(() -> {
@@ -55,11 +57,11 @@ public final class CustomProviderManagerDialog {
         }
 
         DisplayMetrics dm = host.getResources().getDisplayMetrics();
-        int webHeight = Math.round(dm.heightPixels * 0.74f);
+        int webHeight = Math.round(dm.heightPixels * 0.80f);
 
         LinearLayout container = new LinearLayout(host);
         container.setOrientation(LinearLayout.VERTICAL);
-        container.setBackgroundColor(Color.parseColor("#121314"));
+        container.setBackgroundColor(Color.parseColor("#111318"));
 
         WebView webView = new WebView(host);
         WebSettings ws = webView.getSettings();
@@ -71,12 +73,17 @@ public final class CustomProviderManagerDialog {
         ws.setBuiltInZoomControls(false);
         ws.setAllowFileAccess(false);
         ws.setAllowContentAccess(false);
-        webView.setBackgroundColor(Color.parseColor("#121314"));
+        webView.setBackgroundColor(Color.parseColor("#111318"));
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
                 if (url != null && url.startsWith("http://127.0.0.1:")) {
                     return false;
+                }
+                if (url != null && (url.startsWith("https://") || url.startsWith("http://"))) {
+                    try {
+                        host.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+                    } catch (Exception ignored) {}
                 }
                 return true;
             }
@@ -86,7 +93,7 @@ public final class CustomProviderManagerDialog {
                 LinearLayout.LayoutParams.MATCH_PARENT, webHeight));
 
         AlertDialog dialog = new AlertDialog.Builder(host)
-                .setTitle("Custom Providers & APIs")
+                .setTitle("Model Manager & Providers")
                 .setView(container)
                 .setPositiveButton("Lưu & Làm mới Model", (d, w) -> {
                     Toast.makeText(host, "Đang đồng bộ danh sách model...", Toast.LENGTH_SHORT).show();
@@ -102,9 +109,6 @@ public final class CustomProviderManagerDialog {
             } catch (Exception ignored) {}
         });
 
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        }
         dialog.show();
     }
 }
