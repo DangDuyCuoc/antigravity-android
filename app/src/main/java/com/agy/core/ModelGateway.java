@@ -91,13 +91,22 @@ public final class ModelGateway {
      * turn it on with 1 tap whenever Google quota runs out.
      */
     public void ensureAutoImportedFromFreeAi() {
-        if (configured()) return;
+        if (configured()) {
+            // Auto-migrate deprecated v3.6.4 default model IDs to verified active models
+            String curModels = models();
+            if (curModels.contains("llama-3.3-70b-versatile")) {
+                prefs.edit().putString("models", "openai/gpt-oss-120b,qwen/qwen3.8-27b").apply();
+            } else if (curModels.contains("gemini-2.5-flash")) {
+                prefs.edit().putString("models", "gemini-flash-lite-latest,gemini-3.1-flash-lite,gemini-flash-latest").apply();
+            }
+            return;
+        }
         String geminiKey = readLocalFreeAiKey(app, "gemini_api_key");
         if (geminiKey.isEmpty()) return;
         try {
             GatewayConfig cfg = new GatewayConfig(
                     "https://generativelanguage.googleapis.com/v1beta/openai",
-                    "gemini-2.5-flash, gemini-flash-lite-latest",
+                    "gemini-flash-lite-latest, gemini-3.1-flash-lite, gemini-flash-latest",
                     ""
             );
             save(cfg, geminiKey, "", false);

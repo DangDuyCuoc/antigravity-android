@@ -72,7 +72,7 @@ public final class ModelGatewayDialog {
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
 
         EditText models = field(host, form, "Model IDs (cách nhau bằng dấu phẩy, để trống để tự dò)",
-                "gemini-2.5-flash, gemini-flash-lite-latest",
+                "gemini-flash-lite-latest, gemini-3.1-flash-lite",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         models.setText(gateway.models());
 
@@ -83,7 +83,7 @@ public final class ModelGatewayDialog {
 
         addPresetButton(host, presetRow, "Gemini", () -> {
             url.setText("https://generativelanguage.googleapis.com/v1beta/openai");
-            models.setText("gemini-2.5-flash, gemini-flash-lite-latest");
+            models.setText("gemini-flash-lite-latest, gemini-3.1-flash-lite, gemini-flash-latest");
             String k = ModelGateway.readLocalFreeAiKey(host, "gemini_api_key");
             if (!k.isEmpty()) {
                 key.setText(k);
@@ -93,7 +93,7 @@ public final class ModelGatewayDialog {
         });
         addPresetButton(host, presetRow, "Groq", () -> {
             url.setText("https://api.groq.com/openai/v1");
-            models.setText("llama-3.3-70b-versatile, qwen/qwen3-32b");
+            models.setText("openai/gpt-oss-120b, qwen/qwen3.8-27b");
             String k = ModelGateway.readLocalFreeAiKey(host, "groq_api_key");
             if (!k.isEmpty()) {
                 key.setText(k);
@@ -103,7 +103,7 @@ public final class ModelGatewayDialog {
         });
         addPresetButton(host, presetRow, "OpenRouter", () -> {
             url.setText("https://openrouter.ai/api/v1");
-            models.setText("");
+            models.setText("openrouter/free");
             String k = ModelGateway.readLocalFreeAiKey(host, "openrouter_api_key");
             if (!k.isEmpty()) {
                 key.setText(k);
