@@ -229,56 +229,75 @@ public final class TtsManager {
         File cacheDir = new File(appContext.getCacheDir(), "agy_tts");
         if (!cacheDir.exists()) cacheDir.mkdirs();
 
+        String filesDir = appContext.getFilesDir().getAbsolutePath();
+        String usrDir = new File(appContext.getFilesDir(), "usr").getAbsolutePath();
+        String certPem = new File(appContext.getFilesDir(), "usr/etc/tls/cert.pem").getAbsolutePath();
+        String opensslCnf = new File(appContext.getFilesDir(), "usr/etc/tls/openssl.cnf").getAbsolutePath();
+
         for (int i = 0; i < chunks.size(); i++) {
             if (generation.get() != gen) return true;
             File outMp3 = new File(cacheDir, "chunk_" + gen + "_" + i + ".mp3");
-            if (outMp3.exists()) outMp3.delete();
-            try {
-                String pyCode = "import asyncio,os,edge_tts\n"
-                        + "async def go():\n"
-                        + "    r=os.environ.get('AGY_TTS_RATE','+0%')\n"
-                        + "    c=edge_tts.Communicate(os.environ['AGY_TTS_TEXT'],os.environ['AGY_TTS_VOICE'],rate=r)\n"
-                        + "    await c.save(os.environ['AGY_TTS_OUT'])\n"
-                        + "asyncio.run(go())\n";
-                ProcessBuilder pb = new ProcessBuilder(pyBin.getAbsolutePath(), "-c", pyCode);
-                pb.environment().put("HOME", appContext.getFilesDir().getAbsolutePath());
-                pb.environment().put("PREFIX", new File(appContext.getFilesDir(), "usr").getAbsolutePath());
-                pb.environment().put("LD_LIBRARY_PATH", new File(appContext.getFilesDir(), "usr/lib").getAbsolutePath());
-                pb.environment().put("AGY_TTS_TEXT", chunks.get(i));
-                pb.environment().put("AGY_TTS_VOICE", voice);
-                pb.environment().put("AGY_TTS_RATE", rateArg);
-                pb.environment().put("AGY_TTS_OUT", outMp3.getAbsolutePath());
-                pb.redirectErrorStream(true);
-                Process p = pb.start();
-                synchronized (this) {
+            boolean synthesized = false;
+            for (int attempt = 0; attempt < 2 && !synthesized; attempt++) {
+                if (generation.get() != gen) return true;
+                if (outMp3.exists()) outMp3.delete();
+                try {
+                    String pyCode = "import asyncio,os,edge_tts\n"
+                            + "async def go():\n"
+                            + "    c=edge_tts.Communicate(os.environ['AGY_TTS_TEXT'],os.environ['AGY_TTS_VOICE'])\n"
+                            + "    await c.save(os.environ['AGY_TTS_OUT'])\n"
+                            + "asyncio.run(go())\n";
+                    ProcessBuilder pb = new ProcessBuilder(pyBin.getAbsolutePath(), "-c", pyCode);
+                    pb.environment().put("HOME", filesDir);
+                    pb.environment().put("PREFIX", usrDir);
+                    pb.environment().put("TMPDIR", cacheDir.getAbsolutePath());
+                    pb.environment().put("LANG", "C.UTF-8");
+                    pb.environment().put("LC_ALL", "C.UTF-8");
+                    pb.environment().put("LD_LIBRARY_PATH", new File(appContext.getFilesDir(), "usr/lib").getAbsolutePath());
+                    pb.environment().put("SSL_CERT_FILE", certPem);
+                    pb.environment().put("CURL_CA_BUNDLE", certPem);
+                    pb.environment().put("OPENSSL_CONF", opensslCnf);
+                    pb.environment().put("AGY_TTS_TEXT", chunks.get(i));
+                    pb.environment().put("AGY_TTS_VOICE", voice);
+                    pb.environment().put("AGY_TTS_OUT", outMp3.getAbsolutePath());
+                    pb.redirectErrorStream(true);
+                    Process p = pb.start();
+                    synchronized (this) {
+                        if (generation.get() != gen) {
+                            p.destroyForcibly();
+                            return true;
+                        }
+                        activeEdgeProcess = p;
+                    }
+                    int rc = p.waitFor();
+                    synchronized (this) {
+                        if (activeEdgeProcess == p) activeEdgeProcess = null;
+                    }
                     if (generation.get() != gen) {
-                        p.destroyForcibly();
+                        outMp3.delete();
                         return true;
                     }
-                    activeEdgeProcess = p;
-                }
-                int rc = p.waitFor();
-                synchronized (this) {
-                    if (activeEdgeProcess == p) activeEdgeProcess = null;
-                }
-                if (generation.get() != gen) {
+                    if (rc == 0 && outMp3.isFile() && outMp3.length() >= 256) {
+                        synthesized = true;
+                    } else {
+                        outMp3.delete();
+                        if (attempt == 0) {
+                            try { Thread.sleep(300); } catch (InterruptedException ignored) {}
+                        }
+                    }
+                } catch (Exception e) {
+                    Log.w(TAG, "Edge-TTS synth error: " + e.getMessage());
                     outMp3.delete();
-                    return true;
                 }
-                if (rc != 0 || !outMp3.isFile() || outMp3.length() < 256) {
-                    outMp3.delete();
-                    return (i > 0); // Fallback to Android TTS if first chunk fails
-                }
-                if (!playMp3Sync(outMp3, gen)) {
-                    outMp3.delete();
-                    return (i > 0);
-                }
-                outMp3.delete();
-            } catch (Exception e) {
-                Log.w(TAG, "Edge-TTS synth error: " + e.getMessage());
+            }
+            if (!synthesized) {
+                return (i > 0);
+            }
+            if (!playMp3Sync(outMp3, gen)) {
                 outMp3.delete();
                 return (i > 0);
             }
+            outMp3.delete();
         }
         if (generation.get() == gen) {
             speaking = false;
@@ -321,6 +340,11 @@ public final class TtsManager {
                 }
             });
             mp.prepare();
+            try {
+                if (android.os.Build.VERSION.SDK_INT >= 23 && Math.abs(speechRate - 1.0f) > 0.02f) {
+                    mp.setPlaybackParams(mp.getPlaybackParams().setSpeed(speechRate));
+                }
+            } catch (Exception ignored) {}
             synchronized (this) {
                 if (generation.get() != gen) {
                     mp.release();
