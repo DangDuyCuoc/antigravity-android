@@ -8,7 +8,7 @@
 
   const PRESETS = [
     { id: 'google', label: 'Google Gemini API', provider: 'google', apiFormat: 'google', apiUrl: 'https://generativelanguage.googleapis.com/v1beta', sampleModel: 'gemini-3-flash-preview' },
-    { id: 'github', label: 'GitHub Models (GPT-4.1 / 4o Free)', provider: 'openai', apiFormat: 'openai', apiUrl: 'https://models.github.ai/inference', sampleModel: 'openai/gpt-4.1' },
+    { id: 'github', label: 'GitHub (GPT-4.1 / 4o)', provider: 'openai', apiFormat: 'openai', apiUrl: 'https://models.github.ai/inference', sampleModel: 'openai/gpt-4.1' },
     { id: 'groq', label: 'Groq (Miễn phí / Nhanh)', provider: 'openai', apiFormat: 'openai', apiUrl: 'https://api.groq.com/openai/v1', sampleModel: 'openai/gpt-oss-120b' },
     { id: 'openrouter', label: 'OpenRouter', provider: 'openrouter', apiFormat: 'openai', apiUrl: 'https://openrouter.ai/api/v1', sampleModel: 'openrouter/free' },
     { id: 'openai', label: 'OpenAI', provider: 'openai', apiFormat: 'openai', apiUrl: 'https://api.openai.com/v1', sampleModel: 'gpt-4o-mini' },
