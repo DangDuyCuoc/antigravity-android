@@ -1,4 +1,4 @@
-# Antigravity Android — DangDuyCuoc Edition (`v3.8.6`)
+# Antigravity Android — DangDuyCuoc Edition (`v3.8.7`)
 
 > **Hướng dẫn nhanh cho AI & Developer:** Đọc kỹ file này trước khi chỉnh sửa, nâng cấp hoặc merge code từ upstream (`werdio325-png/antigravity-android`).
 
@@ -6,14 +6,14 @@
 
 ## 1. Tổng quan bản Fork
 - **Repo cá nhân:** `DangDuyCuoc/antigravity-android` (fork từ `werdio325-png/antigravity-android`).
-- **Phiên bản hiện tại:** `v3.8.6` (`versionCode=49`, `package="com.agy"`, port `45157`, Gateway port `45160`, Custom Provider Proxy port `50999`).
+- **Phiên bản hiện tại:** `v3.8.7` (`versionCode=50`, `package="com.agy"`, port `45157`, Gateway port `45160`, Custom Provider Proxy port `50999`).
 - **Mục tiêu:** Giữ toàn bộ sức mạnh Linux ARM64 cục bộ (`pkg`, Python, Node, Git, Shizuku `rish`, `agy-daemon`, truy cập `/sdcard` & mạng LAN) của `com.agy`, đồng thời tích hợp **Model API Ngoài (BYOK)** chạy chung danh sách với model Google gốc và các tính năng tiện ích từ app **Google Antigravity Mobile**.
 
 ---
 
 ## 2. Danh sách các tối ưu & tính năng đã tích hợp
 
-### A. Tích hợp Model API Ngoài — BYOK (`v3.8.0` → `v3.8.6`)
+### A. Tích hợp Model API Ngoài — BYOK (`v3.8.0` → `v3.8.7`)
 - **Proxy lõi (`app/src/main/java/com/agy/core/CustomProviderProxy.java` + `config/custom-providers.zip`):**
   - Đóng gói lõi `vahapogut/antigravity-add-model` v2.3.0 vào `config/custom-providers.zip` (được `modules/builder/05_stage_assets.py` đóng gói vào assets và tự giải nén bằng marker `vahapogut-2.3.0-agy1`).
   - Tự động khởi chạy ngầm trên `127.0.0.1:50999` ngay khi mở app (dùng `runtime/bin/node` kèm `LD_LIBRARY_PATH`), không hiện popup hay toast thừa.
@@ -25,10 +25,16 @@
 - **Giao diện quản lý Tiếng Việt chuẩn Native (`web/custom_models_preload.js` + `web/index.html` + `web/patch_main.py`):**
   - Mục **Model API Ngoài** gắn trực tiếp trong **Settings → Models** (căn lề đồng bộ thẻ gốc, loại trừ ngăn `< Usage` ở màn hình chat).
   - Giao diện 100% tiếng Việt, đồng bộ màu/font/cỡ chữ với Antigravity gốc: công tắc bật/tắt, nút tròn icon SVG Sửa (vàng) / Xóa (đỏ), hộp xác nhận gọn (`290px`, đặt ở `26vh`).
+  - **Tô màu chú thích `[...]` (`v3.8.7`):** Tự động tô màu chữ nổi bật theo vai trò (`[Code...]`, `[Chat...]`, `[Đa năng...]`, `[Chuyên sâu...]`, `[Suy luận...]`, `[Dự phòng...]`, `[Hỏi đáp...]`) cả trong menu chọn Model lẫn `Settings → Models`, hỗ trợ Dark & Light Mode, an toàn 100% với React DOM.
+  - **Custom Dropdown gọn đẹp (`v3.8.7`):** Thay toàn bộ `<select>` native trong modal Thêm/Sửa Model API bằng menu xổ xuống tự thiết kế (`12.5px`), khắc phục hoàn toàn hộp thoại chữ khổng lồ của Android WebView.
+  - **Bảng Markdown kéo ngang như Excel (`v3.8.7`):** Tự co giãn cột theo nội dung (`width: max-content`), không bẻ chữ tiêu đề/mã, vuốt ngang mượt trên màn hình điện thoại.
   - Form thêm/sửa rút gọn gồm: Nhà cung cấp (có sẵn preset **GitHub (GPT-4.1 / 4o)**, Gemini, Groq, OpenRouter, OpenAI...), Base URL, API Key, Model ID + nút Quét, Tên hiển thị, Model dự phòng.
   - Tự lưu nháp form bằng `sessionStorage` (`agy_cm_add_draft_v1`) chống mất dữ liệu khi chuyển app copy API Key.
   - Nút **Kiểm tra** tự động fallback sang `storage:test-model-generation` khi nhà cung cấp không hỗ trợ endpoint `/models` (ví dụ GitHub Models).
   - Nút nhanh **"+ Thêm Model API"** trong khung chọn model (`web/patch_main.py`) mở trực tiếp `window.__agyOpenQuickAddModel()`.
+- **Dọn sạch code thừa Free AI & tối ưu khởi động (`v3.8.7`):**
+  - Xóa hoàn toàn các lớp/script cũ của Free AI tab (`FreeAgentHost.java`, `ModelGateway.java`, `ModelGatewayDialog.java`, `env/overlay/bin/ai`, `env/overlay/bin/free-ai-restore`, `env/overlay/share/agy-free-agent`).
+  - Sửa `CoreInstaller.isWebExtracted()` kiểm tra cả `generated/main.js` để tránh giải nén lại `assets/web` không cần thiết mỗi lần mở app.
 - **Lưu trữ cấu hình trên máy:** `~/.gemini/antigravity/custom_models.json` (API key mã hóa bằng `.model-credentials-key`), trạng thái proxy tại `~/.gemini/antigravity/.ide-proxy/state.json`.
 
 ### B. Hệ thống thông báo chuẩn app chính chủ (0 độ trễ, không cần Shizuku)

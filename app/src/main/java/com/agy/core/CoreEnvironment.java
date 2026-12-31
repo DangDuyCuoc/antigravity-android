@@ -86,8 +86,6 @@ public final class CoreEnvironment {
             env.remove("AGY_LLM_GATEWAY_HEADERS");
             env.put("CLOUD_CODE_URL", CustomProviderProxy.ENDPOINT);
             Log.i(TAG, "Unified Custom Providers proxy ACTIVE -> CLOUD_CODE_URL=" + CustomProviderProxy.ENDPOINT);
-        } else {
-            new ModelGateway(rm.appContext()).apply(env);
         }
     }
 }

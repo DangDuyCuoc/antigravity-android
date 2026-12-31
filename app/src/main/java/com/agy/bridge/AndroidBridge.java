@@ -150,8 +150,7 @@ public final class AndroidBridge {
     @JavascriptInterface
     public boolean isModelGatewayEnabled() {
         try {
-            return com.agy.core.CustomProviderProxy.isRunning()
-                    || new com.agy.core.ModelGateway(appContext).enabled();
+            return com.agy.core.CustomProviderProxy.isRunning();
         } catch (Exception ignored) {
             return false;
         }

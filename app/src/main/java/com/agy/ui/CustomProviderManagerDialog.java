@@ -34,7 +34,7 @@ public final class CustomProviderManagerDialog {
     @SuppressLint("SetJavaScriptEnabled")
     public static void show(Activity host) {
         if (!CustomProviderProxy.isInstalled(host)) {
-            ModelGatewayDialog.show(host);
+            android.widget.Toast.makeText(host, "Custom Provider Proxy chưa sẵn sàng.", android.widget.Toast.LENGTH_SHORT).show();
             return;
         }
 

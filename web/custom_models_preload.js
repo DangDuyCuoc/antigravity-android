@@ -150,6 +150,28 @@
         text-overflow: ellipsis;
       }
       html.light .agy-cm-name { color: #111827; }
+      .agy-model-note {
+        font-size: 0.94em;
+        font-weight: 500;
+        margin-left: 4px;
+        white-space: nowrap;
+        color: #fbbf24;
+      }
+      .agy-model-note.agy-note-code { color: #34d399; }
+      .agy-model-note.agy-note-chat { color: #60a5fa; }
+      .agy-model-note.agy-note-multi { color: #38bdf8; }
+      .agy-model-note.agy-note-deep { color: #fbbf24; }
+      .agy-model-note.agy-note-reason { color: #c084fc; }
+      .agy-model-note.agy-note-backup { color: #fb923c; }
+      .agy-model-note.agy-note-fast { color: #2dd4bf; }
+      html.light .agy-model-note { color: #d97706; }
+      html.light .agy-model-note.agy-note-code { color: #059669; }
+      html.light .agy-model-note.agy-note-chat { color: #2563eb; }
+      html.light .agy-model-note.agy-note-multi { color: #0284c7; }
+      html.light .agy-model-note.agy-note-deep { color: #d97706; }
+      html.light .agy-model-note.agy-note-reason { color: #9333ea; }
+      html.light .agy-model-note.agy-note-backup { color: #ea580c; }
+      html.light .agy-model-note.agy-note-fast { color: #0d9488; }
       .agy-cm-sub {
         font-size: 11px;
         color: #8b949e;
@@ -279,6 +301,123 @@
       .agy-cm-input:focus, .agy-cm-select:focus {
         border-color: #3b82f6;
       }
+      .agy-dd {
+        position: relative;
+        width: 100%;
+      }
+      .agy-dd-trigger {
+        width: 100%;
+        background: #0f1115;
+        color: #f3f4f6;
+        border: 1px solid rgba(255,255,255,0.12);
+        border-radius: 7px;
+        padding: 7px 10px;
+        font-size: 12.5px;
+        font-family: inherit;
+        text-align: left;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        cursor: pointer;
+        outline: none;
+      }
+      .agy-dd-trigger:focus, .agy-dd.open .agy-dd-trigger {
+        border-color: #3b82f6;
+      }
+      .agy-dd-label {
+        flex: 1;
+        min-width: 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .agy-dd-caret {
+        flex-shrink: 0;
+        opacity: 0.65;
+        transition: transform .15s;
+      }
+      .agy-dd.open .agy-dd-caret {
+        transform: rotate(180deg);
+      }
+      .agy-dd-menu {
+        display: none;
+        position: absolute;
+        top: calc(100% + 4px);
+        left: 0;
+        right: 0;
+        z-index: 30;
+        max-height: 210px;
+        overflow-y: auto;
+        background: #1b1d23;
+        border: 1px solid rgba(255,255,255,0.14);
+        border-radius: 8px;
+        padding: 4px;
+        box-shadow: 0 10px 28px rgba(0,0,0,0.55);
+      }
+      .agy-dd.agy-dd-up .agy-dd-menu {
+        top: auto;
+        bottom: calc(100% + 4px);
+      }
+      .agy-dd.open .agy-dd-menu {
+        display: block;
+      }
+      .agy-dd-opt {
+        width: 100%;
+        border: none;
+        background: transparent;
+        color: #e5e7eb;
+        font-size: 12.5px;
+        font-family: inherit;
+        padding: 7px 9px;
+        border-radius: 6px;
+        text-align: left;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        cursor: pointer;
+      }
+      .agy-dd-opt:hover, .agy-dd-opt:active {
+        background: rgba(255,255,255,0.08);
+      }
+      .agy-dd-opt.selected {
+        background: rgba(59,130,246,0.16);
+        color: #93c5fd;
+        font-weight: 500;
+      }
+      .agy-dd-opt-text {
+        flex: 1;
+        min-width: 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .agy-dd-check {
+        flex-shrink: 0;
+        color: #60a5fa;
+        font-size: 12px;
+      }
+      html.light .agy-dd-trigger {
+        background: #f9fafb;
+        color: #111827;
+        border-color: rgba(0,0,0,0.15);
+      }
+      html.light .agy-dd-menu {
+        background: #ffffff;
+        border-color: rgba(0,0,0,0.12);
+        box-shadow: 0 10px 28px rgba(0,0,0,0.16);
+      }
+      html.light .agy-dd-opt {
+        color: #111827;
+      }
+      html.light .agy-dd-opt:hover, html.light .agy-dd-opt:active {
+        background: rgba(0,0,0,0.05);
+      }
+      html.light .agy-dd-opt.selected {
+        background: rgba(37,99,235,0.1);
+        color: #2563eb;
+      }
       .agy-cm-inline {
         display: flex;
         gap: 6px;
@@ -318,6 +457,54 @@
       }
       .agy-cm-disc-item:last-child { border-bottom: none; }
       .agy-cm-disc-item:active { background: rgba(37,99,235,0.25); }
+
+      /* Excel-like horizontal scrolling & adaptive column widths for ALL Markdown tables on mobile */
+      .md-table-scroll,
+      div.overflow-x-auto:has(> table.border-separate) {
+        overflow-x: auto !important;
+        overflow-y: hidden !important;
+        -webkit-overflow-scrolling: touch;
+        touch-action: pan-x pan-y;
+        scrollbar-width: thin;
+        scrollbar-color: rgba(148,163,184,0.35) transparent;
+      }
+      .md-table-scroll::-webkit-scrollbar,
+      div.overflow-x-auto:has(> table.border-separate)::-webkit-scrollbar {
+        height: 5px;
+      }
+      .md-table-scroll::-webkit-scrollbar-thumb,
+      div.overflow-x-auto:has(> table.border-separate)::-webkit-scrollbar-thumb {
+        background: rgba(148,163,184,0.35);
+        border-radius: 999px;
+      }
+      [data-md-table],
+      [data-md-table] table,
+      div.overflow-x-auto > table.border-separate {
+        width: max-content !important;
+        min-width: 100% !important;
+        table-layout: auto !important;
+      }
+      [data-md-table] th,
+      [data-md-table] th > div,
+      div.overflow-x-auto > table.border-separate th {
+        white-space: nowrap !important;
+        min-width: max-content !important;
+        max-width: none !important;
+        overflow-wrap: normal !important;
+      }
+      [data-md-table] td,
+      [data-md-table] td > div,
+      div.overflow-x-auto > table.border-separate td {
+        max-width: 260px !important;
+        white-space: normal !important;
+        overflow-wrap: break-word !important;
+        word-break: normal !important;
+        vertical-align: top;
+      }
+      [data-md-table] td code,
+      div.overflow-x-auto > table.border-separate td code {
+        white-space: nowrap !important;
+      }
     `;
     (document.head || document.documentElement).appendChild(st);
   }
@@ -424,10 +611,35 @@
     backdrop.className = 'agy-cm-backdrop';
 
     const selectedFb = isEdit ? (existingModel?.fallbackModels?.[0] || '') : (draft.fallback || '');
-    const fallbackOptions = cachedModels
-      .filter(m => !existingModel || m.name !== existingModel.name)
-      .map(m => `<option value="${escapeAttr(m.name)}" ${selectedFb === m.name ? 'selected' : ''}>${escapeHtml(m.displayName || m.externalModelName)}</option>`)
-      .join('');
+    const presetItems = PRESETS.map(p => ({ value: p.id, label: p.label }));
+    const fallbackItems = [
+      { value: '', label: 'Không dùng' },
+      ...cachedModels
+        .filter(m => !existingModel || m.name !== existingModel.name)
+        .map(m => ({ value: m.name, label: m.displayName || m.externalModelName })),
+    ];
+
+    const CARET_SVG = '<svg class="agy-dd-caret" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>';
+    const renderDropdown = (id, items, selectedVal, dropUp) => {
+      const cur = items.find(x => x.value === selectedVal) || items[0] || { value: '', label: '' };
+      return `
+        <div class="agy-dd${dropUp ? ' agy-dd-up' : ''}" data-dd-for="${id}">
+          <input type="hidden" id="${id}" value="${escapeAttr(cur.value)}">
+          <button type="button" class="agy-dd-trigger">
+            <span class="agy-dd-label">${escapeHtml(cur.label)}</span>
+            ${CARET_SVG}
+          </button>
+          <div class="agy-dd-menu">
+            ${items.map(it => `
+              <button type="button" class="agy-dd-opt${it.value === cur.value ? ' selected' : ''}" data-val="${escapeAttr(it.value)}">
+                <span class="agy-dd-opt-text">${escapeHtml(it.label)}</span>
+                ${it.value === cur.value ? '<span class="agy-dd-check">✓</span>' : ''}
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    };
 
     const initUrl = isEdit ? (existingModel.apiUrl || '') : (draft.url !== undefined ? draft.url : initialPreset.apiUrl);
     const initKey = isEdit ? '' : (draft.key || '');
@@ -440,9 +652,7 @@
 
         <div class="agy-cm-field">
           <label>Nhà cung cấp</label>
-          <select class="agy-cm-select" id="agy-f-preset">
-            ${PRESETS.map(p => `<option value="${p.id}" ${p.id === initialPreset.id ? 'selected' : ''}>${escapeHtml(p.label)}</option>`).join('')}
-          </select>
+          ${renderDropdown('agy-f-preset', presetItems, initialPreset.id, false)}
         </div>
 
         <div class="agy-cm-field" id="agy-f-url-wrap">
@@ -471,10 +681,7 @@
 
         <div class="agy-cm-field">
           <label>Model dự phòng khi lỗi / hết hạn mức</label>
-          <select class="agy-cm-select" id="agy-f-fallback">
-            <option value="">Không dùng</option>
-            ${fallbackOptions}
-          </select>
+          ${renderDropdown('agy-f-fallback', fallbackItems, selectedFb, true)}
         </div>
 
         <div class="agy-cm-status" id="agy-f-status"></div>
@@ -487,7 +694,50 @@
       </div>
     `;
 
-    backdrop.addEventListener('click', (e) => { if (e.target === backdrop) backdrop.remove(); });
+    backdrop.addEventListener('click', (e) => {
+      if (e.target === backdrop) {
+        backdrop.remove();
+        return;
+      }
+      if (!e.target.closest('.agy-dd')) {
+        backdrop.querySelectorAll('.agy-dd.open').forEach(d => d.classList.remove('open'));
+      }
+    });
+    backdrop.querySelectorAll('.agy-dd').forEach((dd) => {
+      const hidden = dd.querySelector('input[type="hidden"]');
+      const trigger = dd.querySelector('.agy-dd-trigger');
+      const labelEl = dd.querySelector('.agy-dd-label');
+      trigger.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const wasOpen = dd.classList.contains('open');
+        backdrop.querySelectorAll('.agy-dd.open').forEach(d => d.classList.remove('open'));
+        if (!wasOpen) dd.classList.add('open');
+      });
+      dd.querySelectorAll('.agy-dd-opt').forEach((opt) => {
+        opt.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const val = opt.dataset.val ?? '';
+          const txt = opt.querySelector('.agy-dd-opt-text')?.textContent || '';
+          hidden.value = val;
+          labelEl.textContent = txt;
+          dd.querySelectorAll('.agy-dd-opt').forEach((o) => {
+            const isSel = o === opt;
+            o.classList.toggle('selected', isSel);
+            const oldChk = o.querySelector('.agy-dd-check');
+            if (isSel && !oldChk) {
+              const sp = document.createElement('span');
+              sp.className = 'agy-dd-check';
+              sp.textContent = '✓';
+              o.appendChild(sp);
+            } else if (!isSel && oldChk) {
+              oldChk.remove();
+            }
+          });
+          dd.classList.remove('open');
+          hidden.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+      });
+    });
     const $ = (id) => backdrop.querySelector(id);
     const setStatus = (msg, cls) => {
       const el = $('#agy-f-status');
@@ -802,13 +1052,68 @@
     refreshModels();
   }
 
+  function classifyNoteClass(tag) {
+    const t = String(tag || '').toLowerCase();
+    if (/suy lu[aậ]n/.test(t)) return 'agy-note-reason';
+    if (/code|l[aậ]p tr[iì]nh/.test(t)) return 'agy-note-code';
+    if (/chat|[aả]nh/.test(t)) return 'agy-note-chat';
+    if (/[đd]a n[aă]ng|[đd][oọ]c d[aà]i/.test(t)) return 'agy-note-multi';
+    if (/chuy[eê]n s[aâ]u/.test(t)) return 'agy-note-deep';
+    if (/d[uự] ph[oò]ng|t[uự] ch[oọ]n/.test(t)) return 'agy-note-backup';
+    if (/h[oỏ]i [đd][aá]p|nhanh/.test(t)) return 'agy-note-fast';
+    return '';
+  }
+
+  function decorateElementNote(el) {
+    if (!el || !el.firstChild || el.firstChild.nodeType !== 3) return;
+    const textNode = el.firstChild;
+    const raw = textNode.nodeValue || '';
+    const m = raw.match(/^(.+?)\s+(\[[^\]]+\])\s*$/);
+    if (!m) return;
+    // Keep React's original text node intact to prevent reconciliation errors
+    textNode.nodeValue = m[1];
+    let badge = el.querySelector(':scope > span.agy-model-note');
+    if (!badge) {
+      badge = document.createElement('span');
+      el.appendChild(badge);
+    }
+    const cls = classifyNoteClass(m[2]);
+    badge.className = cls ? ('agy-model-note ' + cls) : 'agy-model-note';
+    badge.textContent = m[2];
+  }
+
+  function decorateModelTags() {
+    const panels = document.querySelectorAll('[data-testid="model-selector-panel"]');
+    panels.forEach((panel) => {
+      const nodes = panel.querySelectorAll('span, div, button');
+      for (let i = 0; i < nodes.length; i++) {
+        const el = nodes[i];
+        if (el.firstChild && el.firstChild.nodeType === 3 && el.firstChild.nodeValue.indexOf('[') !== -1) {
+          decorateElementNote(el);
+        }
+      }
+    });
+    const cmNames = document.querySelectorAll('#agy-custom-models-section .agy-cm-name');
+    for (let i = 0; i < cmNames.length; i++) {
+      decorateElementNote(cmNames[i]);
+    }
+  }
+
   // Observe DOM changes lightly (debounced) to mount whenever Settings -> Models or Usage opens
   let timer = null;
+  let rafId = 0;
   const obs = new MutationObserver(() => {
+    if (!rafId) {
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        decorateModelTags();
+      });
+    }
     if (timer) return;
     timer = setTimeout(() => {
       timer = null;
       ensureMounted();
+      decorateModelTags();
     }, 180);
   });
 
@@ -816,6 +1121,7 @@
     injectStyles();
     obs.observe(document.documentElement, { childList: true, subtree: true });
     ensureMounted();
+    decorateModelTags();
     // Pre-warm model list silently in background
     setTimeout(refreshModels, 1200);
   }

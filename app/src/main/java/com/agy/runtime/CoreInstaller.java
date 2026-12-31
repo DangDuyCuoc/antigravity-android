@@ -101,7 +101,9 @@ public final class CoreInstaller {
 
     private static boolean isWebExtracted(RuntimeManager rm) {
         File marker = new File(rm.getWebDir(), RuntimePaths.WEB_MARKER);
-        if (!marker.isFile() || !new File(rm.getWebDir(), "main.js").isFile()) {
+        boolean hasMain = new File(rm.getWebDir(), "generated/main.js").isFile()
+                || new File(rm.getWebDir(), "main.js").isFile();
+        if (!marker.isFile() || !hasMain) {
             return false;
         }
         try {

@@ -71,10 +71,7 @@ public final class NotificationHandler {
             if (tag != null && !tag.isEmpty()) {
                 launch.setData(android.net.Uri.parse("agy://notif/" + android.net.Uri.encode(tag)));
             }
-            if (tag != null && tag.startsWith("free_ai:")) {
-                launch.putExtra("agy_notif_target", "free");
-                launch.putExtra("agy_notif_session", tag.substring("free_ai:".length()));
-            } else if (tag != null && tag.startsWith("agy_chat:")) {
+            if (tag != null && tag.startsWith("agy_chat:")) {
                 launch.putExtra("agy_notif_target", "agy");
                 launch.putExtra("agy_notif_session", tag.substring("agy_chat:".length()));
             } else if (tag != null && tag.startsWith("agy_need:")) {
