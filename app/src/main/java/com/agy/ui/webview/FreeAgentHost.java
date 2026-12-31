@@ -330,14 +330,14 @@ public final class FreeAgentHost {
         switchButton.setBackground(bg);
     }
 
-    /** Reveal the floating switcher button once splash is dismissed. */
+    /** Reveal only the floating terminal button once splash is dismissed; External AI Gateway lives inside the bottom model picker. */
     public void showSwitcherButton() {
-        if (switchButton != null && !destroyed) {
-            applyButtonStyle(freeModeActive);
-            switchButton.setVisibility(View.VISIBLE);
-            if (termButton != null) { termButton.setVisibility(View.VISIBLE); }
-            switchButton.bringToFront();
-            if (termButton != null) { termButton.bringToFront(); }
+        if (!destroyed) {
+            if (switchButton != null) { switchButton.setVisibility(View.GONE); }
+            if (termButton != null) {
+                termButton.setVisibility(View.VISIBLE);
+                termButton.bringToFront();
+            }
         }
     }
 

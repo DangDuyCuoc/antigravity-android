@@ -20,6 +20,7 @@ import java.security.SecureRandom;
  */
 public final class AndroidBridge {
 
+    private final Context appContext;
     private final UiBridge ui = new UiBridge();
     private final ThemeBridge themeBridge;
     private final EngineBridge engine;
@@ -29,10 +30,10 @@ public final class AndroidBridge {
 
     public AndroidBridge(Context context, RuntimeManager runtime,
                          ShizukuBridge shizuku, ThemeManager theme) {
-        Context appContext = context.getApplicationContext();
+        this.appContext = context.getApplicationContext();
         this.themeBridge = new ThemeBridge(theme);
         this.engine = new EngineBridge(runtime);
-        this.config = new EngineConfigJson(appContext, runtime, engine, shizuku, themeBridge);
+        this.config = new EngineConfigJson(this.appContext, runtime, engine, shizuku, themeBridge);
     }
 
     /** Host activity, used to dismiss the native splash once the UI has painted. */
@@ -144,6 +145,15 @@ public final class AndroidBridge {
             return;
         }
         ui.showModelGateway();
+    }
+
+    @JavascriptInterface
+    public boolean isModelGatewayEnabled() {
+        try {
+            return new com.agy.core.ModelGateway(appContext).enabled();
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     private boolean matchesNativeBridgeToken(String candidate) {
