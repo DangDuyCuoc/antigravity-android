@@ -97,16 +97,13 @@ def patch_main(file_path):
         list_comp = pm.group(4)
         footer_comp = pm.group(6)
         gw_expr = (
-            f'(()=>{{"use strict";var _on=!1;try{{_on=!!(window.Android&&typeof window.Android.isModelGatewayEnabled==="function"&&window.Android.isModelGatewayEnabled())}}catch(_e){{}}'
-            f'return {R}.createElement({R}.Fragment,null,'
-            f'{R}.createElement("div",{{style:{{height:"1px",background:"rgba(128,128,128,0.22)",margin:"4px 6px"}}}}),'
+            f'{R}.createElement({R}.Fragment,null,'
+            f'{R}.createElement("div",{{style:{{height:"1px",background:"rgba(255,255,255,0.08)",margin:"4px 6px"}}}}),'
             f'{R}.createElement("button",{{type:"button","data-testid":"agy-ext-gateway-item",'
-            f'className:"flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1.5 text-xs text-left hover:bg-secondary transition-colors",'
-            f'onClick:function(ev){{ev.stopPropagation();try{{window.Android&&typeof window.Android.showModelGateway==="function"&&window.Android.showModelGateway(window.__AG_NATIVE_BRIDGE_TOKEN__||"")}}catch(_e2){{}}}}}},'
-            f'{R}.createElement("span",{{className:"flex items-center gap-1.5 truncate",style:{{color:_on?"#34d399":"inherit",fontWeight:_on?600:500}}}},"\\u2699 Custom Providers & APIs"),'
-            f'{R}.createElement("span",{{style:{{fontSize:"10px",padding:"1px 6px",borderRadius:"999px",fontWeight:600,'
-            f'background:_on?"rgba(52,211,153,0.18)":"rgba(128,128,128,0.16)",'
-            f'color:_on?"#34d399":"inherit",opacity:_on?1:0.7}}}},_on?"LIVE":"OFF")))}})()'
+            f'className:"flex w-full cursor-pointer items-center gap-1.5 rounded-md px-2 py-1.5 text-xs text-left hover:bg-secondary transition-colors",'
+            f'style:{{color:"#60a5fa",fontWeight:500}},'
+            f'onClick:function(ev){{ev.stopPropagation();try{{if(typeof window.__agyOpenQuickAddModel==="function")window.__agyOpenQuickAddModel();}}catch(_e2){{}}}}}},'
+            f'"+ Th\\u00eam Model API"))'
         )
         replacement = (
             f'{R}.createElement("div",{{"data-testid":"model-selector-panel",{panel_attrs}}},'
