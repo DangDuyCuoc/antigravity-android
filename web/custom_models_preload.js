@@ -1932,8 +1932,20 @@ window.addEventListener('DOMContentLoaded', () => {
         const settingsRoot = Array.from(document.querySelectorAll('[role="dialog"][aria-label="Settings"],.settings-modal-container,[data-testid="settings-view"],[data-testid="settings-panel"]')).find(isSettingsContent);
         const settingsRoute = /^\/settings(?:\/|$)/i.test(window.location.pathname) || /^#\/?settings(?:\/|\?|$)/i.test(window.location.hash);
         const root = settingsRoot || (settingsRoute ? document.body : null);
-        if (!root)
+        if (!root) {
+            // Mobile bottom-sheet Models screen fallback (Antigravity Android)
+            const mobileModelsHeading = Array.from(document.querySelectorAll('h1,h2,h3,h4,div,span'))
+                .find((node) => node.children.length === 0
+                    && /^(Model Credits|Gemini Models|Claude and GPT models)$/i.test(node.textContent?.trim() || '')
+                    && !node.closest('#agy-custom-models-section'));
+            if (mobileModelsHeading) {
+                const scroller = mobileModelsHeading.closest('.overflow-y-auto')
+                    || mobileModelsHeading.parentElement?.parentElement?.parentElement
+                    || mobileModelsHeading.parentElement?.parentElement;
+                if (scroller) return scroller;
+            }
             return null;
+        }
         const screenHeading = findModelsScreenHeading(root);
         if (screenHeading === null)
             return null;
