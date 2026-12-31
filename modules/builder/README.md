@@ -96,6 +96,7 @@ flowchart TD
   1. `runtime/`: бинарное ядро `language_server` (пропатченное и криптографически проверенное через `prepare_runtime.py`).
   2. `web/`: фронтенд-интерфейс (`index.html`, `compiled_tailwind.css`, `generated/main.js` и т.д.). Перед копированием автоматически вызывает сборку бандлов `bash web/build.sh`, гарантируя актуальность веб-ресурсов из `web/src/`. Исключает служебные файлы (`main.js`, `src/`, `tests/`, `build.sh`, `patch_main.py`, а также `src.manifest`) через фильтр `web_ignore`.
   3. `env/`: оверлеи окружения, `libtermux-exec.so` и `manifest.json`.
+  4. `custom-providers.zip`: встроенный пакет прокси сторонних API-моделей из `config/custom-providers.zip` (v3.8+).
 
 ### Шаг 06: Упаковка APK (`06_package.sh`)
 - `aapt package -f` формирует каркас APK с поддержкой оверлея ресурсов (`-S "$BUILD_DIR/res" -S "$RES_DIR" --auto-add-overlay`), бинарным `AndroidManifest.xml` и скомпилированными ресурсами (`resources.arsc`).

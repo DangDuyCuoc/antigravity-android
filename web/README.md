@@ -135,6 +135,9 @@ web/
 3. **Монохроматизация логотипа Eza**:
    - Upstream-логотип Antigravity содержит жестко зашитый многоцветный SVG (`mask0_6153_71`).
    - Патчер заменяет тело компонента `var Eza=...` на монохромный плоский SVG, использующий CSS-токены `text-[#9AA0A6]` (тёмная тема) и `text-[#5F6368]` (светлая тема).
+4. **Интеграция внешних API-моделей (`custom_models_preload.js` + `patch_main.py`, v3.8+)**:
+   - `web/index.html` подключает `./custom_models_preload.js`, который встраивает секцию управления внешними моделями (**Model API Ngoài**) в Settings → Models (с сохранением черновика формы в `sessionStorage` и фоллбэком проверки через `storage:test-model-generation`).
+   - `patch_main.py` добавляет кнопку быстрого добавления `+ Thêm Model API` в выпадающий список моделей (вызывает `window.__agyOpenQuickAddModel()`).
 
 ---
 

@@ -1,4 +1,4 @@
-> **📌 DangDuyCuoc Custom Fork (`v2.4.3`):** Bản tùy biến tích hợp Auto-Recovery, Native Gateway Notification (`Finished runs` / `Needs you`), Chia sẻ Ảnh/File/Văn bản (`ACTION_SEND`, `SEND_MULTIPLE`, `PROCESS_TEXT`), và Quick Settings Tile.  
+> **📌 DangDuyCuoc Custom Fork (`v3.8.6`):** Bản tùy biến tích hợp **Model API Ngoài (BYOK)** chạy chung danh sách với model Google gốc (proxy tự chạy ngầm, giao diện Việt hóa chuẩn native), Auto-Recovery, Native Gateway Notification (`Finished runs` / `Needs you`), Chia sẻ Ảnh/File/Văn bản (`ACTION_SEND`, `SEND_MULTIPLE`, `PROCESS_TEXT`), và Quick Settings Tile.  
 > 👉 **AI & Developer xem tài liệu kỹ thuật chi tiết tại: [`CUOI_EDITION.md`](./CUOI_EDITION.md)**
 
 ---
