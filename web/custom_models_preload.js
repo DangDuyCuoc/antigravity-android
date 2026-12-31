@@ -688,33 +688,66 @@
   }
 
   function findModelsMount() {
-    // 1. Mobile Settings -> Models / Usage bottom-sheet
-    const headings = Array.from(document.querySelectorAll('h1,h2,h3,h4,div,span'));
-    const anchor = headings.find((node) =>
-      node.children.length === 0 &&
-      /^(Model Credits|Gemini Models|Claude and GPT models|Models & Usage)$/i.test((node.textContent || '').trim()) &&
-      !node.closest('#agy-custom-models-section')
+    const nodes = Array.from(document.querySelectorAll('h1,h2,h3,h4,div,span,button'));
+    // Never inject into the quick chat "< Usage" quota drawer
+    const isUsageDrawer = nodes.some((n) =>
+      n.children.length === 0 &&
+      /^Usage$/i.test((n.textContent || '').trim()) &&
+      !n.closest('#agy-custom-models-section')
+    );
+    if (isUsageDrawer) return null;
+
+    // Only mount inside Settings -> Models (has Model Credits or Models & Usage or Back + Claude and GPT models)
+    const hasBack = nodes.some((n) =>
+      n.children.length === 0 && /^Back$/i.test((n.textContent || '').trim())
+    );
+    const anchor = nodes.find((n) =>
+      n.children.length === 0 &&
+      /^(Model Credits|Models & Usage|Claude and GPT models)$/i.test((n.textContent || '').trim()) &&
+      !n.closest('#agy-custom-models-section')
     );
     if (!anchor) return null;
-    // Climb to the scrollable container holding the Settings -> Models cards
-    let cur = anchor.parentElement;
-    while (cur && cur !== document.body) {
-      const cls = cur.className || '';
-      if (typeof cls === 'string' && (cls.includes('overflow-y-auto') || cls.includes('overflow-auto'))) {
-        return cur;
-      }
-      cur = cur.parentElement;
+    if (/^Claude and GPT models$/i.test((anchor.textContent || '').trim()) && !hasBack) {
+      return null;
     }
-    return anchor.parentElement?.parentElement || null;
+
+    // Climb to the scrollable Settings container, then prefer its padded inner content wrapper
+    let scroller = anchor.parentElement;
+    while (scroller && scroller !== document.body) {
+      const cls = typeof scroller.className === 'string' ? scroller.className : '';
+      if (cls.includes('overflow-y-auto') || cls.includes('overflow-auto')) break;
+      scroller = scroller.parentElement;
+    }
+    if (!scroller || scroller === document.body) return null;
+
+    // If the scroller has a single inner content wrapper that holds the cards, append inside it so padding aligns pixel-perfectly
+    const inner = scroller.firstElementChild;
+    if (inner && inner.contains(anchor) && inner.id !== 'agy-custom-models-section') {
+      return inner;
+    }
+    return scroller;
   }
 
   function ensureMounted() {
     const mount = findModelsMount();
-    if (!mount) return;
+    const existing = document.getElementById('agy-custom-models-section');
+    if (!mount) {
+      if (existing) existing.remove();
+      return;
+    }
     if (mount.querySelector('#agy-custom-models-section')) return;
+    if (existing) existing.remove();
     injectStyles();
     const sec = document.createElement('div');
     sec.id = 'agy-custom-models-section';
+    // Match sibling horizontal inset if mount itself has 0 horizontal padding
+    const cs = window.getComputedStyle(mount);
+    const padL = parseFloat(cs.paddingLeft) || 0;
+    const padR = parseFloat(cs.paddingRight) || 0;
+    if (padL < 8 && padR < 8) {
+      sec.style.paddingLeft = '20px';
+      sec.style.paddingRight = '20px';
+    }
     mount.appendChild(sec);
     renderSection();
     refreshModels();
