@@ -157,6 +157,28 @@ public final class AndroidBridge {
         }
     }
 
+    /** Proxies authenticated Model Manager RPC calls from native Settings -> Models to the loopback proxy. */
+    @JavascriptInterface
+    public void addonRpcAsync(final String token, final String reqId,
+                              final String channel, final String argsJson) {
+        if (!matchesNativeBridgeToken(token) || reqId == null || channel == null) {
+            return;
+        }
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                String resp = com.agy.core.CustomProviderProxy.invokeRpcSync(appContext, channel, argsJson);
+                final MainActivity act = activityRef != null ? activityRef.get() : MainActivity.activeActivity;
+                if (act != null) {
+                    String js = "window.__agyAddonRpcResolve && window.__agyAddonRpcResolve("
+                            + org.json.JSONObject.quote(reqId) + ","
+                            + org.json.JSONObject.quote(resp) + ");";
+                    act.evalMainJs(js);
+                }
+            }
+        }, "AddonRpc").start();
+    }
+
     private boolean matchesNativeBridgeToken(String candidate) {
         if (candidate == null) {
             return false;

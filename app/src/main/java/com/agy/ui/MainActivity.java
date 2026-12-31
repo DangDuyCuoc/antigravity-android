@@ -602,4 +602,17 @@ public class MainActivity extends Activity
             com.agy.ui.download.FileDownloader.onPermissionResult(this, wv, requestCode, grantResults);
         }
     }
+
+    /** Evaluates JavaScript on the primary Antigravity WebView from any thread. */
+    public void evalMainJs(final String js) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                WebView wv = (webViewHost != null) ? webViewHost.getWebView() : null;
+                if (wv != null && js != null) {
+                    wv.evaluateJavascript(js, null);
+                }
+            }
+        });
+    }
 }

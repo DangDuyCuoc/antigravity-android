@@ -215,6 +215,20 @@ public final class CustomProviderProxy {
     /** Returns the authenticated local Model Manager URL, or null if unavailable. */
     public static String getManagementUrl(Context context) {
         try {
+            JSONObject obj = readStateJson(context);
+            if (obj == null) return null;
+            int port = obj.optInt("port", PORT);
+            String token = obj.optString("token", "").trim();
+            if (token.isEmpty()) return null;
+            return "http://127.0.0.1:" + port + "/_addon/#token=" + token;
+        } catch (Exception e) {
+            Log.w(TAG, "Cannot read proxy state.json: " + e.getMessage());
+            return null;
+        }
+    }
+
+    private static JSONObject readStateJson(Context context) {
+        try {
             File stateFile = new File(context.getApplicationContext().getFilesDir(),
                     ".gemini/antigravity/.ide-proxy/state.json");
             if (!stateFile.isFile() || stateFile.length() > 16384) return null;
@@ -222,15 +236,77 @@ public final class CustomProviderProxy {
             try (FileInputStream fis = new FileInputStream(stateFile)) {
                 int n = fis.read(buf);
                 if (n <= 0) return null;
-                JSONObject obj = new JSONObject(new String(buf, 0, n, StandardCharsets.UTF_8));
-                int port = obj.optInt("port", PORT);
-                String token = obj.optString("token", "").trim();
-                if (token.isEmpty()) return null;
-                return "http://127.0.0.1:" + port + "/_addon/#token=" + token;
+                return new JSONObject(new String(buf, 0, n, StandardCharsets.UTF_8));
             }
-        } catch (Exception e) {
-            Log.w(TAG, "Cannot read proxy state.json: " + e.getMessage());
+        } catch (Exception ignored) {
             return null;
+        }
+    }
+
+    /** Calls /_addon/rpc on the local vahapogut proxy and returns JSON {"ok":true,"data":...} or {"ok":false,"error":...}. */
+    public static String invokeRpcSync(Context context, String channel, String argsJson) {
+        try {
+            if (!isRunning()) {
+                ensureStartedSync(context, 4500);
+            }
+            JSONObject state = readStateJson(context);
+            if (state == null) {
+                return "{\"ok\":false,\"error\":\"Local Model Manager proxy is not running\"}";
+            }
+            int port = state.optInt("port", PORT);
+            String token = state.optString("token", "").trim();
+            if (token.isEmpty()) {
+                return "{\"ok\":false,\"error\":\"Missing proxy auth token\"}";
+            }
+            JSONObject reqObj = new JSONObject();
+            reqObj.put("channel", channel);
+            reqObj.put("args", new org.json.JSONArray(argsJson != null && !argsJson.isEmpty() ? argsJson : "[]"));
+            byte[] bodyBytes = reqObj.toString().getBytes(StandardCharsets.UTF_8);
+
+            java.net.URL url = new java.net.URL("http://127.0.0.1:" + port + "/_addon/rpc");
+            java.net.HttpURLConnection conn = (java.net.HttpURLConnection) url.openConnection();
+            conn.setRequestMethod("POST");
+            conn.setConnectTimeout(4000);
+            conn.setReadTimeout(30000);
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Content-Type", "application/json");
+            conn.setRequestProperty("Authorization", "Bearer " + token);
+            conn.setFixedLengthStreamingMode(bodyBytes.length);
+            try (java.io.OutputStream os = conn.getOutputStream()) {
+                os.write(bodyBytes);
+            }
+            int code = conn.getResponseCode();
+            InputStream stream = (code >= 200 && code < 300) ? conn.getInputStream() : conn.getErrorStream();
+            java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
+            if (stream != null) {
+                byte[] buf = new byte[8192];
+                int len;
+                while ((len = stream.read(buf)) > 0) baos.write(buf, 0, len);
+                stream.close();
+            }
+            String respText = baos.toString("UTF-8");
+            conn.disconnect();
+            if (code >= 200 && code < 300) {
+                return "{\"ok\":true,\"data\":" + (respText.isEmpty() ? "null" : respText) + "}";
+            }
+            String errMsg = "HTTP " + code;
+            try {
+                JSONObject errObj = new JSONObject(respText);
+                if (errObj.has("error")) errMsg = errObj.optString("error", errMsg);
+            } catch (Exception ignored) {}
+            JSONObject out = new JSONObject();
+            out.put("ok", false);
+            out.put("error", errMsg);
+            return out.toString();
+        } catch (Exception e) {
+            try {
+                JSONObject out = new JSONObject();
+                out.put("ok", false);
+                out.put("error", e.getMessage() != null ? e.getMessage() : "RPC error");
+                return out.toString();
+            } catch (Exception ignored) {
+                return "{\"ok\":false,\"error\":\"RPC error\"}";
+            }
         }
     }
 }
