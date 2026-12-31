@@ -55,6 +55,8 @@ public final class CoreServerService extends Service {
         openUrlWatcher = new OpenUrlWatcher(this);
         openUrlWatcher.start();
 
+        CustomProviderProxy.ensureStartedSync(this, 3500);
+
         supervisor = new CoreProcessSupervisor(this, runtime, openUrlWatcher, logBuffer,
                 this::onSupervisorTerminated);
         supervisor.start();
@@ -132,6 +134,7 @@ public final class CoreServerService extends Service {
     @Override
     public void onDestroy() {
         stopBackgroundDaemon();
+        CustomProviderProxy.stopAsync(this);
         if (gatewayServer != null) {
             gatewayServer.stop();
         }
@@ -169,13 +172,14 @@ public final class CoreServerService extends Service {
     }
 
     private void relaunchCoreProcess() {
-        Log.i(TAG, "Relaunching core process with updated ModelGateway environment...");
+        Log.i(TAG, "Relaunching core process with updated Custom Providers / ModelGateway environment...");
         CoreRuntimeState.restarting = true;
         CoreRuntimeState.serverUrl = null;
         CoreRuntimeState.lastError = null;
         if (supervisor != null) {
             supervisor.stop();
         }
+        CustomProviderProxy.ensureStartedSync(this, 2500);
         supervisor = new CoreProcessSupervisor(this, runtime, openUrlWatcher, logBuffer,
                 this::onSupervisorTerminated);
         supervisor.start();

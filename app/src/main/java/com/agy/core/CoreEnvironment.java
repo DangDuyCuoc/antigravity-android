@@ -79,5 +79,9 @@ public final class CoreEnvironment {
         // glibc loader's CLI argument: --preload <path>/liblse_compat.so.
         env.remove("LD_PRELOAD");
         new ModelGateway(rm.appContext()).apply(env);
+        if (!env.containsKey("AGY_LLM_GATEWAY_URL") && CustomProviderProxy.isRunning()) {
+            env.put("CLOUD_CODE_URL", CustomProviderProxy.ENDPOINT);
+            Log.i(TAG, "Unified Custom Providers proxy ACTIVE -> CLOUD_CODE_URL=" + CustomProviderProxy.ENDPOINT);
+        }
     }
 }

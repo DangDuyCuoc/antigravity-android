@@ -103,10 +103,10 @@ def patch_main(file_path):
             f'{R}.createElement("button",{{type:"button","data-testid":"agy-ext-gateway-item",'
             f'className:"flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1.5 text-xs text-left hover:bg-secondary transition-colors",'
             f'onClick:function(ev){{ev.stopPropagation();try{{window.Android&&typeof window.Android.showModelGateway==="function"&&window.Android.showModelGateway(window.__AG_NATIVE_BRIDGE_TOKEN__||"")}}catch(_e2){{}}}}}},'
-            f'{R}.createElement("span",{{className:"flex items-center gap-1.5 truncate",style:{{color:_on?"#f59e0b":"inherit",fontWeight:_on?600:500}}}},"\\u26A1 External AI Gateway"),'
+            f'{R}.createElement("span",{{className:"flex items-center gap-1.5 truncate",style:{{color:_on?"#34d399":"inherit",fontWeight:_on?600:500}}}},"\\u2699 Custom Providers & APIs"),'
             f'{R}.createElement("span",{{style:{{fontSize:"10px",padding:"1px 6px",borderRadius:"999px",fontWeight:600,'
-            f'background:_on?"rgba(245,158,11,0.18)":"rgba(128,128,128,0.16)",'
-            f'color:_on?"#f59e0b":"inherit",opacity:_on?1:0.7}}}},_on?"ON":"OFF")))}})()'
+            f'background:_on?"rgba(52,211,153,0.18)":"rgba(128,128,128,0.16)",'
+            f'color:_on?"#34d399":"inherit",opacity:_on?1:0.7}}}},_on?"LIVE":"OFF")))}})()'
         )
         replacement = (
             f'{R}.createElement("div",{{"data-testid":"model-selector-panel",{panel_attrs}}},'

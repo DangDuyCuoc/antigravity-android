@@ -26,7 +26,7 @@ public final class UiBridge {
         if (host == null) {
             return;
         }
-        host.runOnUiThread(() -> com.agy.ui.ModelGatewayDialog.show(host));
+        host.runOnUiThread(() -> com.agy.ui.CustomProviderManagerDialog.show(host));
     }
 
     public void onUiReady() {
