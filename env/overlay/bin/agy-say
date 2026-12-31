@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# agy-say - Speak Vietnamese text aloud via Antigravity Native TTS (Hoai My / Nam Minh / Android).
+# Usage:
+#   agy-say "Nội dung cần đọc"
+#   agy-say --voice hoaimy "Nội dung"
+#   agy-say --voice namminh "Nội dung"
+#   agy-say --voice android "Nội dung"
+#   agy-say --stop
+set -e
+
+GATEWAY_PORT="${AGY_GATEWAY_PORT:-45160}"
+ACTION="speak"
+VOICE=""
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --stop|-s)
+            ACTION="stop"
+            shift
+            ;;
+        --voice|-v)
+            case "${2:-}" in
+                hoaimy|hoai-my|nu)   VOICE="vi-VN-HoaiMyNeural" ;;
+                namminh|nam-minh|nam) VOICE="vi-VN-NamMinhNeural" ;;
+                android|offline)     VOICE="android" ;;
+                *)                   VOICE="${2:-}" ;;
+            esac
+            shift 2
+            ;;
+        --)
+            shift
+            break
+            ;;
+        *)
+            break
+            ;;
+    esac
+done
+
+TEXT="$*"
+if [ "$ACTION" = "speak" ] && [ -z "$TEXT" ]; then
+    echo "Usage: agy-say [--voice hoaimy|namminh|android] \"Nội dung cần đọc\" | agy-say --stop" >&2
+    exit 2
+fi
+
+python3 - "$ACTION" "$TEXT" "$VOICE" "$GATEWAY_PORT" <<'PYEOF'
+import json, sys, urllib.request
+action, text, voice, port = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+payload = {"action": action}
+if action == "speak":
+    payload["text"] = text
+    if voice:
+        payload["voice"] = voice
+data = json.dumps({"command": "tts", "payload": payload}).encode("utf-8")
+req = urllib.request.Request(
+    f"http://127.0.0.1:{port}/gateway",
+    data=data,
+    headers={"Content-Type": "application/json"},
+)
+with urllib.request.urlopen(req, timeout=3) as resp:
+    res = json.loads(resp.read().decode("utf-8"))
+if not res.get("ok"):
+    print("agy-say failed:", res, file=sys.stderr)
+    sys.exit(1)
+PYEOF

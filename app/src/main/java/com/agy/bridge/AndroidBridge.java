@@ -35,7 +35,7 @@ public final class AndroidBridge {
         this.themeBridge = new ThemeBridge(theme);
         this.engine = new EngineBridge(runtime);
         this.config = new EngineConfigJson(this.appContext, runtime, engine, shizuku, themeBridge);
-        this.tts = new com.agy.core.TtsManager(this.appContext);
+        this.tts = com.agy.core.TtsManager.shared(this.appContext);
     }
 
     /** Host activity, used to dismiss the native splash once the UI has painted. */
@@ -203,6 +203,16 @@ public final class AndroidBridge {
     @JavascriptInterface
     public float ttsGetRate() {
         return tts.getRate();
+    }
+
+    @JavascriptInterface
+    public void ttsSetVoice(String voice) {
+        tts.setVoice(voice);
+    }
+
+    @JavascriptInterface
+    public String ttsGetVoice() {
+        return tts.getVoice();
     }
 
     public void shutdownTts() {

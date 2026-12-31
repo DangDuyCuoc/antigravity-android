@@ -11,6 +11,7 @@ import org.json.JSONObject;
  */
 public final class GatewayDispatcher {
 
+    private final Context appContext;
     private final NotificationHandler notificationHandler;
     private final BrowserHandler browserHandler;
     private final PowerHandler powerHandler;
@@ -21,6 +22,7 @@ public final class GatewayDispatcher {
     private final ExecHandler execHandler;
 
     public GatewayDispatcher(Context context, LogRingBuffer logBuffer) {
+        this.appContext = context.getApplicationContext();
         this.notificationHandler = new NotificationHandler(context);
         this.browserHandler = new BrowserHandler(context);
         this.powerHandler = new PowerHandler(context);
@@ -39,6 +41,27 @@ public final class GatewayDispatcher {
         switch (command) {
             case "notify":
                 return notificationHandler.handle(payload);
+            case "tts": {
+                JSONObject r = new JSONObject();
+                try {
+                    com.agy.core.TtsManager tm = com.agy.core.TtsManager.shared(appContext);
+                    String action = payload.optString("action", "speak");
+                    if ("stop".equals(action)) {
+                        tm.stop();
+                        r.put("ok", true);
+                    } else {
+                        String voice = payload.optString("voice", "");
+                        if (!voice.isEmpty()) tm.setVoice(voice);
+                        String text = payload.optString("text", "");
+                        boolean ok = tm.speak(text, "cli_tts");
+                        r.put("ok", ok);
+                        r.put("voice", tm.getVoice());
+                    }
+                } catch (Exception e) {
+                    try { r.put("ok", false); r.put("error", e.getMessage()); } catch (Exception ignored) {}
+                }
+                return r;
+            }
             case "open_url":
                 return browserHandler.handle(payload);
             case "wakelock":

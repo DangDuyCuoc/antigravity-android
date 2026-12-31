@@ -1056,7 +1056,13 @@
 
     const autoTts = isAutoTtsEnabled();
     const curRate = getTtsRate();
+    const curVoice = getTtsVoice();
     const rateChoices = [0.9, 1.05, 1.25, 1.5];
+    const voiceChoices = [
+      { id: 'vi-VN-HoaiMyNeural', label: 'Hoài My (Nữ)' },
+      { id: 'vi-VN-NamMinhNeural', label: 'Nam Minh (Nam)' },
+      { id: 'android', label: 'Android (Offline)' },
+    ];
 
     sec.innerHTML = `
       <div class="agy-cm-hdr">
@@ -1069,6 +1075,15 @@
         <button type="button" class="agy-cm-btn-sec" id="agy-tts-test-btn" style="padding:4px 10px;font-size:11.5px">Đọc thử</button>
       </div>
       <div class="agy-cm-card">
+        <div class="agy-cm-row" style="flex-direction:column;align-items:stretch;gap:8px">
+          <div class="agy-cm-info">
+            <div class="agy-cm-name">Giọng đọc</div>
+            <div class="agy-cm-sub">Hoài My / Nam Minh giọng người thật (tự chuyển Android khi mất mạng)</div>
+          </div>
+          <div class="agy-tts-rates" id="agy-tts-voices">
+            ${voiceChoices.map(v => `<button type="button" class="agy-tts-rate${curVoice === v.id ? ' active' : ''}" data-voice="${v.id}">${v.label}</button>`).join('')}
+          </div>
+        </div>
         <div class="agy-cm-row">
           <div class="agy-cm-info">
             <div class="agy-cm-name">Tự đọc khi AI trả lời xong</div>
@@ -1102,6 +1117,13 @@
         ttsSpeakText('Xin chào Chú Cuội, giọng đọc tiếng Việt của Antigravity đã sẵn sàng phục vụ.', 'tts_test');
       }
     };
+    sec.querySelectorAll('#agy-tts-voices .agy-tts-rate').forEach((b) => {
+      b.onclick = () => {
+        const v = b.dataset.voice || 'vi-VN-HoaiMyNeural';
+        setTtsVoice(v);
+        sec.querySelectorAll('#agy-tts-voices .agy-tts-rate').forEach(x => x.classList.toggle('active', x === b));
+      };
+    });
     sec.querySelectorAll('#agy-tts-rates .agy-tts-rate').forEach((b) => {
       b.onclick = () => {
         const r = parseFloat(b.dataset.rate) || 1.05;
@@ -1245,6 +1267,7 @@
   // --- Native & Web Fallback TTS Controller ---
   const TTS_AUTO_KEY = 'agy_tts_auto_v1';
   const TTS_RATE_KEY = 'agy_tts_rate_v1';
+  const TTS_VOICE_KEY = 'agy_tts_voice_v1';
   const ICON_TTS_SPEAK = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
   const ICON_TTS_STOP = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>';
 
@@ -1259,6 +1282,21 @@
   }
   function setAutoTtsEnabled(on) {
     try { localStorage.setItem(TTS_AUTO_KEY, on ? '1' : '0'); } catch (_) {}
+  }
+  function getTtsVoice() {
+    const android = window.Android || window.AndroidBridge;
+    if (android && typeof android.ttsGetVoice === 'function') {
+      try { const v = String(android.ttsGetVoice() || '').trim(); if (v) return v; } catch (_) {}
+    }
+    try { return localStorage.getItem(TTS_VOICE_KEY) || 'vi-VN-HoaiMyNeural'; } catch (_) { return 'vi-VN-HoaiMyNeural'; }
+  }
+  function setTtsVoice(voice) {
+    const v = String(voice || 'vi-VN-HoaiMyNeural').trim();
+    try { localStorage.setItem(TTS_VOICE_KEY, v); } catch (_) {}
+    const android = window.Android || window.AndroidBridge;
+    if (android && typeof android.ttsSetVoice === 'function') {
+      try { android.ttsSetVoice(v); } catch (_) {}
+    }
   }
   function getTtsRate() {
     const android = window.Android || window.AndroidBridge;

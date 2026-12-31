@@ -2,6 +2,8 @@ package com.agy.core;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.media.AudioAttributes;
+import android.media.MediaPlayer;
 import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
@@ -11,24 +13,35 @@ import com.agy.ui.MainActivity;
 
 import org.json.JSONObject;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Lightweight native Android Text-to-Speech manager for Antigravity.
- * Automatically prefers Vietnamese (vi-VN), chunks long responses safely,
- * and pushes live speaking state callbacks back to the WebView.
+ * Dual-Engine Vietnamese Text-to-Speech manager for Antigravity.
+ * Supports:
+ *  - Edge-TTS neural voices: vi-VN-HoaiMyNeural (Hoai My), vi-VN-NamMinhNeural (Nam Minh)
+ *    with automatic fallback to offline Android TTS when offline/unavailable.
+ *  - Native Android offline TextToSpeech ("android") with 0-latency playback.
  */
 public final class TtsManager {
 
     private static final String TAG = "TtsManager";
     private static final String PREFS = "agy_tts_prefs";
     private static final String KEY_RATE = "speech_rate";
-    private static final int MAX_CHUNK_LEN = 800;
+    private static final String KEY_VOICE = "voice_id";
+    public static final String VOICE_HOAIMY = "vi-VN-HoaiMyNeural";
+    public static final String VOICE_NAMMINH = "vi-VN-NamMinhNeural";
+    public static final String VOICE_ANDROID = "android";
+    private static final int MAX_CHUNK_LEN = 700;
 
     private final Context appContext;
+    private final AtomicInteger generation = new AtomicInteger(0);
     private TextToSpeech tts;
+    private MediaPlayer mediaPlayer;
+    private Process activeEdgeProcess;
     private volatile boolean ready = false;
     private volatile boolean initializing = false;
     private volatile boolean speaking = false;
@@ -36,12 +49,23 @@ public final class TtsManager {
     private volatile String pendingText = null;
     private volatile String pendingMsgId = null;
     private volatile float speechRate = 1.05f;
+    private volatile String voiceId = VOICE_HOAIMY;
     private int lastChunkIndex = 0;
+
+    private static TtsManager sShared;
+
+    public static synchronized TtsManager shared(Context context) {
+        if (sShared == null) {
+            sShared = new TtsManager(context);
+        }
+        return sShared;
+    }
 
     public TtsManager(Context context) {
         this.appContext = context.getApplicationContext();
         SharedPreferences sp = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         this.speechRate = sp.getFloat(KEY_RATE, 1.05f);
+        this.voiceId = sp.getString(KEY_VOICE, VOICE_HOAIMY);
     }
 
     private synchronized void ensureInit() {
@@ -62,7 +86,7 @@ public final class TtsManager {
                                 String m = pendingMsgId;
                                 pendingText = null;
                                 pendingMsgId = null;
-                                speakInternal(t, m);
+                                speakAndroidInternal(t, m);
                             }
                         } else {
                             Log.w(TAG, "TextToSpeech init failed: status=" + status);
@@ -127,8 +151,32 @@ public final class TtsManager {
             stop();
             return false;
         }
-        String clean = text.trim();
-        String id = msgId != null ? msgId : "";
+        stopPlaybackOnly();
+        final int gen = generation.incrementAndGet();
+        final String clean = text.trim();
+        final String id = msgId != null ? msgId : "";
+        final String chosenVoice = this.voiceId;
+
+        if (!VOICE_ANDROID.equals(chosenVoice)) {
+            activeMsgId = id;
+            speaking = true;
+            notifyWeb(true, id);
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    boolean ok = speakEdgePipeline(clean, id, chosenVoice, gen);
+                    if (!ok && generation.get() == gen) {
+                        Log.w(TAG, "Edge-TTS failed; falling back to offline Android TTS");
+                        speakAndroid(clean, id);
+                    }
+                }
+            }, "AgyEdgeTts").start();
+            return true;
+        }
+        return speakAndroid(clean, id);
+    }
+
+    private synchronized boolean speakAndroid(String clean, String id) {
         if (!ready) {
             pendingText = clean;
             pendingMsgId = id;
@@ -138,10 +186,10 @@ public final class TtsManager {
             ensureInit();
             return true;
         }
-        return speakInternal(clean, id);
+        return speakAndroidInternal(clean, id);
     }
 
-    private boolean speakInternal(String text, String msgId) {
+    private boolean speakAndroidInternal(String text, String msgId) {
         if (tts == null) return false;
         try {
             tts.setSpeechRate(speechRate);
@@ -168,26 +216,174 @@ public final class TtsManager {
         }
     }
 
-    public synchronized void stop() {
-        pendingText = null;
-        pendingMsgId = null;
-        speaking = false;
-        activeMsgId = "";
-        if (tts != null) {
+    private boolean speakEdgePipeline(String text, String msgId, String voice, int gen) {
+        File pyBin = new File(appContext.getFilesDir(), "usr/bin/python3");
+        if (!pyBin.isFile()) {
+            return false;
+        }
+        List<String> chunks = splitChunks(text, 550);
+        if (chunks.isEmpty()) return false;
+        int pct = Math.round((speechRate - 1.0f) * 100f);
+        String rateArg = (pct >= 0 ? "+" : "") + pct + "%";
+
+        File cacheDir = new File(appContext.getCacheDir(), "agy_tts");
+        if (!cacheDir.exists()) cacheDir.mkdirs();
+
+        for (int i = 0; i < chunks.size(); i++) {
+            if (generation.get() != gen) return true;
+            File outMp3 = new File(cacheDir, "chunk_" + gen + "_" + i + ".mp3");
+            if (outMp3.exists()) outMp3.delete();
             try {
-                tts.stop();
-            } catch (Exception ignored) {
+                String pyCode = "import asyncio,os,edge_tts\n"
+                        + "async def go():\n"
+                        + "    r=os.environ.get('AGY_TTS_RATE','+0%')\n"
+                        + "    c=edge_tts.Communicate(os.environ['AGY_TTS_TEXT'],os.environ['AGY_TTS_VOICE'],rate=r)\n"
+                        + "    await c.save(os.environ['AGY_TTS_OUT'])\n"
+                        + "asyncio.run(go())\n";
+                ProcessBuilder pb = new ProcessBuilder(pyBin.getAbsolutePath(), "-c", pyCode);
+                pb.environment().put("HOME", appContext.getFilesDir().getAbsolutePath());
+                pb.environment().put("PREFIX", new File(appContext.getFilesDir(), "usr").getAbsolutePath());
+                pb.environment().put("LD_LIBRARY_PATH", new File(appContext.getFilesDir(), "usr/lib").getAbsolutePath());
+                pb.environment().put("AGY_TTS_TEXT", chunks.get(i));
+                pb.environment().put("AGY_TTS_VOICE", voice);
+                pb.environment().put("AGY_TTS_RATE", rateArg);
+                pb.environment().put("AGY_TTS_OUT", outMp3.getAbsolutePath());
+                pb.redirectErrorStream(true);
+                Process p = pb.start();
+                synchronized (this) {
+                    if (generation.get() != gen) {
+                        p.destroyForcibly();
+                        return true;
+                    }
+                    activeEdgeProcess = p;
+                }
+                int rc = p.waitFor();
+                synchronized (this) {
+                    if (activeEdgeProcess == p) activeEdgeProcess = null;
+                }
+                if (generation.get() != gen) {
+                    outMp3.delete();
+                    return true;
+                }
+                if (rc != 0 || !outMp3.isFile() || outMp3.length() < 256) {
+                    outMp3.delete();
+                    return (i > 0); // Fallback to Android TTS if first chunk fails
+                }
+                if (!playMp3Sync(outMp3, gen)) {
+                    outMp3.delete();
+                    return (i > 0);
+                }
+                outMp3.delete();
+            } catch (Exception e) {
+                Log.w(TAG, "Edge-TTS synth error: " + e.getMessage());
+                outMp3.delete();
+                return (i > 0);
             }
         }
+        if (generation.get() == gen) {
+            speaking = false;
+            activeMsgId = "";
+            notifyWeb(false, "");
+        }
+        return true;
+    }
+
+    private boolean playMp3Sync(File mp3, final int gen) {
+        final Object lock = new Object();
+        final boolean[] finished = new boolean[]{false};
+        final boolean[] ok = new boolean[]{true};
+        MediaPlayer mp = null;
+        try {
+            mp = new MediaPlayer();
+            mp.setAudioAttributes(new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build());
+            mp.setDataSource(mp3.getAbsolutePath());
+            mp.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
+                @Override
+                public void onCompletion(MediaPlayer m) {
+                    synchronized (lock) {
+                        finished[0] = true;
+                        lock.notifyAll();
+                    }
+                }
+            });
+            mp.setOnErrorListener(new MediaPlayer.OnErrorListener() {
+                @Override
+                public boolean onError(MediaPlayer m, int what, int extra) {
+                    synchronized (lock) {
+                        ok[0] = false;
+                        finished[0] = true;
+                        lock.notifyAll();
+                    }
+                    return true;
+                }
+            });
+            mp.prepare();
+            synchronized (this) {
+                if (generation.get() != gen) {
+                    mp.release();
+                    return true;
+                }
+                mediaPlayer = mp;
+            }
+            mp.start();
+            synchronized (lock) {
+                while (!finished[0] && generation.get() == gen) {
+                    lock.wait(250);
+                }
+            }
+            return ok[0];
+        } catch (Exception e) {
+            Log.w(TAG, "MediaPlayer error: " + e.getMessage());
+            return false;
+        } finally {
+            synchronized (this) {
+                if (mediaPlayer == mp) mediaPlayer = null;
+            }
+            if (mp != null) {
+                try {
+                    if (mp.isPlaying()) mp.stop();
+                } catch (Exception ignored) {}
+                try {
+                    mp.release();
+                } catch (Exception ignored) {}
+            }
+        }
+    }
+
+    private synchronized void stopPlaybackOnly() {
+        pendingText = null;
+        pendingMsgId = null;
+        if (activeEdgeProcess != null) {
+            try { activeEdgeProcess.destroyForcibly(); } catch (Exception ignored) {}
+            activeEdgeProcess = null;
+        }
+        if (mediaPlayer != null) {
+            try { if (mediaPlayer.isPlaying()) mediaPlayer.stop(); } catch (Exception ignored) {}
+            try { mediaPlayer.release(); } catch (Exception ignored) {}
+            mediaPlayer = null;
+        }
+        if (tts != null) {
+            try { tts.stop(); } catch (Exception ignored) {}
+        }
+    }
+
+    public synchronized void stop() {
+        generation.incrementAndGet();
+        stopPlaybackOnly();
+        speaking = false;
+        activeMsgId = "";
         notifyWeb(false, "");
     }
 
     public boolean isSpeaking() {
+        if (mediaPlayer != null) {
+            try { if (mediaPlayer.isPlaying()) return true; } catch (Exception ignored) {}
+        }
         if (tts != null && ready) {
-            try {
-                return speaking || tts.isSpeaking();
-            } catch (Exception ignored) {
-            }
+            try { return speaking || tts.isSpeaking(); } catch (Exception ignored) {}
         }
         return speaking;
     }
@@ -198,10 +394,7 @@ public final class TtsManager {
         appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .edit().putFloat(KEY_RATE, clamped).apply();
         if (tts != null && ready) {
-            try {
-                tts.setSpeechRate(clamped);
-            } catch (Exception ignored) {
-            }
+            try { tts.setSpeechRate(clamped); } catch (Exception ignored) {}
         }
     }
 
@@ -209,19 +402,26 @@ public final class TtsManager {
         return speechRate;
     }
 
+    public synchronized void setVoice(String voice) {
+        String v = (voice != null && !voice.trim().isEmpty()) ? voice.trim() : VOICE_HOAIMY;
+        this.voiceId = v;
+        appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putString(KEY_VOICE, v).apply();
+    }
+
+    public String getVoice() {
+        return voiceId;
+    }
+
     public synchronized void shutdown() {
-        pendingText = null;
-        pendingMsgId = null;
+        generation.incrementAndGet();
+        stopPlaybackOnly();
         speaking = false;
         activeMsgId = "";
         ready = false;
         initializing = false;
         if (tts != null) {
-            try {
-                tts.stop();
-                tts.shutdown();
-            } catch (Exception ignored) {
-            }
+            try { tts.shutdown(); } catch (Exception ignored) {}
             tts = null;
         }
     }
