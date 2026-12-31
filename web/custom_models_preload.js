@@ -7,7 +7,8 @@
   window.__AGY_VN_CUSTOM_MODELS_LOADED__ = true;
 
   const PRESETS = [
-    { id: 'google', label: 'Google Gemini API', provider: 'google', apiFormat: 'google', apiUrl: 'https://generativelanguage.googleapis.com/v1beta', sampleModel: 'gemini-2.5-flash' },
+    { id: 'google', label: 'Google Gemini API', provider: 'google', apiFormat: 'google', apiUrl: 'https://generativelanguage.googleapis.com/v1beta', sampleModel: 'gemini-3-flash-preview' },
+    { id: 'github', label: 'GitHub Models (GPT-4.1 / 4o Free)', provider: 'openai', apiFormat: 'openai', apiUrl: 'https://models.github.ai/inference', sampleModel: 'openai/gpt-4.1' },
     { id: 'groq', label: 'Groq (Miễn phí / Nhanh)', provider: 'openai', apiFormat: 'openai', apiUrl: 'https://api.groq.com/openai/v1', sampleModel: 'openai/gpt-oss-120b' },
     { id: 'openrouter', label: 'OpenRouter', provider: 'openrouter', apiFormat: 'openai', apiUrl: 'https://openrouter.ai/api/v1', sampleModel: 'openrouter/free' },
     { id: 'openai', label: 'OpenAI', provider: 'openai', apiFormat: 'openai', apiUrl: 'https://api.openai.com/v1', sampleModel: 'gpt-4o-mini' },
@@ -328,6 +329,7 @@
     if (!model) return PRESETS[0];
     const url = (model.apiUrl || '').toLowerCase();
     if (url.includes('generativelanguage.googleapis.com')) return PRESETS.find(p => p.id === 'google');
+    if (url.includes('models.github.ai')) return PRESETS.find(p => p.id === 'github');
     if (url.includes('groq.com')) return PRESETS.find(p => p.id === 'groq');
     if (url.includes('openrouter.ai')) return PRESETS.find(p => p.id === 'openrouter');
     if (url.includes('api.openai.com')) return PRESETS.find(p => p.id === 'openai');
@@ -399,18 +401,38 @@
     document.body.appendChild(backdrop);
   }
 
+  const DRAFT_KEY = 'agy_cm_add_draft_v1';
+  function loadDraft() {
+    try { return JSON.parse(sessionStorage.getItem(DRAFT_KEY) || 'null') || {}; } catch (_) { return {}; }
+  }
+  function saveDraft(obj) {
+    try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify(obj)); } catch (_) {}
+  }
+  function clearDraft() {
+    try { sessionStorage.removeItem(DRAFT_KEY); } catch (_) {}
+  }
+
   function openModelModal(existingModel) {
     injectStyles();
     const isEdit = Boolean(existingModel);
-    const initialPreset = guessPreset(existingModel) || PRESETS[0];
+    const draft = isEdit ? {} : loadDraft();
+    const initialPreset = isEdit
+      ? (guessPreset(existingModel) || PRESETS[0])
+      : (PRESETS.find(p => p.id === draft.preset) || PRESETS[0]);
 
     const backdrop = document.createElement('div');
     backdrop.className = 'agy-cm-backdrop';
 
+    const selectedFb = isEdit ? (existingModel?.fallbackModels?.[0] || '') : (draft.fallback || '');
     const fallbackOptions = cachedModels
       .filter(m => !existingModel || m.name !== existingModel.name)
-      .map(m => `<option value="${escapeAttr(m.name)}" ${(existingModel?.fallbackModels?.[0] === m.name) ? 'selected' : ''}>${escapeHtml(m.displayName || m.externalModelName)}</option>`)
+      .map(m => `<option value="${escapeAttr(m.name)}" ${selectedFb === m.name ? 'selected' : ''}>${escapeHtml(m.displayName || m.externalModelName)}</option>`)
       .join('');
+
+    const initUrl = isEdit ? (existingModel.apiUrl || '') : (draft.url !== undefined ? draft.url : initialPreset.apiUrl);
+    const initKey = isEdit ? '' : (draft.key || '');
+    const initId = isEdit ? (existingModel.externalModelName || '') : (draft.id || '');
+    const initName = isEdit ? (existingModel.displayName || '') : (draft.name || '');
 
     backdrop.innerHTML = `
       <div class="agy-cm-modal">
@@ -425,18 +447,18 @@
 
         <div class="agy-cm-field" id="agy-f-url-wrap">
           <label>Địa chỉ API (Base URL)</label>
-          <input class="agy-cm-input" id="agy-f-url" type="url" placeholder="https://api.example.com/v1" value="${escapeAttr(isEdit ? (existingModel.apiUrl || '') : initialPreset.apiUrl)}">
+          <input class="agy-cm-input" id="agy-f-url" type="url" placeholder="https://api.example.com/v1" value="${escapeAttr(initUrl)}">
         </div>
 
         <div class="agy-cm-field">
           <label>Khóa API (API Key)${isEdit ? ' — để trống để giữ khóa cũ' : ''}</label>
-          <input class="agy-cm-input" id="agy-f-key" type="password" autocomplete="off" placeholder="${isEdit ? '•••••••• (đã lưu)' : 'Nhập API key...'}">
+          <input class="agy-cm-input" id="agy-f-key" type="password" autocomplete="off" placeholder="${isEdit ? '•••••••• (đã lưu)' : 'Nhập API key...'}" value="${escapeAttr(initKey)}">
         </div>
 
         <div class="agy-cm-field">
           <label>Mã Model (Model ID)</label>
           <div class="agy-cm-inline">
-            <input class="agy-cm-input" id="agy-f-id" type="text" placeholder="${escapeAttr(initialPreset.sampleModel || 'vd: gpt-4o-mini')}" value="${escapeAttr(isEdit ? (existingModel.externalModelName || '') : '')}">
+            <input class="agy-cm-input" id="agy-f-id" type="text" placeholder="${escapeAttr(initialPreset.sampleModel || 'vd: gpt-4o-mini')}" value="${escapeAttr(initId)}">
             <button type="button" class="agy-cm-btn-sec" id="agy-f-scan">Quét</button>
           </div>
           <div id="agy-f-disc" class="agy-cm-discovered" style="display:none"></div>
@@ -444,7 +466,7 @@
 
         <div class="agy-cm-field">
           <label>Tên hiển thị</label>
-          <input class="agy-cm-input" id="agy-f-name" type="text" placeholder="vd: Gemini 3 Flash (API)" value="${escapeAttr(isEdit ? (existingModel.displayName || '') : '')}">
+          <input class="agy-cm-input" id="agy-f-name" type="text" placeholder="vd: GPT-4.1 (GitHub Free)" value="${escapeAttr(initName)}">
         </div>
 
         <div class="agy-cm-field">
@@ -473,11 +495,29 @@
       el.className = 'agy-cm-status' + (cls ? ' ' + cls : '');
     };
 
+    const persistDraft = () => {
+      if (isEdit) return;
+      saveDraft({
+        preset: $('#agy-f-preset').value,
+        url: $('#agy-f-url').value,
+        key: $('#agy-f-key').value,
+        id: $('#agy-f-id').value,
+        name: $('#agy-f-name').value,
+        fallback: $('#agy-f-fallback').value,
+      });
+    };
+
+    ['#agy-f-url', '#agy-f-key', '#agy-f-id', '#agy-f-name'].forEach((sel) => {
+      $(sel).addEventListener('input', persistDraft);
+    });
+    $('#agy-f-fallback').addEventListener('change', persistDraft);
+
     $('#agy-f-preset').addEventListener('change', () => {
       const p = PRESETS.find(x => x.id === $('#agy-f-preset').value) || PRESETS[0];
       if (p.apiUrl) $('#agy-f-url').value = p.apiUrl;
       $('#agy-f-id').placeholder = p.sampleModel || 'Nhập mã model...';
       $('#agy-f-disc').style.display = 'none';
+      persistDraft();
     });
 
     function buildPayload() {
@@ -499,7 +539,7 @@
         contextWindow: existingModel?.contextWindow || (p.id === 'google' ? 1000000 : 131072),
         maxOutputTokens: existingModel?.maxOutputTokens || (p.id === 'google' ? 65536 : 16384),
         enabled: isEdit ? (existingModel.enabled !== false) : true,
-        supportsVision: p.id === 'google' || p.id === 'openai' || p.id === 'anthropic',
+        supportsVision: p.id === 'google' || p.id === 'openai' || p.id === 'anthropic' || p.id === 'github',
         supportsTools: true,
         fallbackModels: fb ? [fb] : [],
       };
@@ -528,7 +568,7 @@
         });
         const list = Array.isArray(res) ? res : (res?.models || []);
         if (!list.length) {
-          setStatus(res?.error || 'Không tìm thấy model nào.', 'err');
+          setStatus(res?.error || 'Hãng này không hỗ trợ quét danh sách — hãy nhập Mã Model trực tiếp.', 'err');
         } else {
           setStatus(`Tìm thấy ${list.length} model — chạm để chọn:`, 'ok');
           const box = $('#agy-f-disc');
@@ -545,6 +585,7 @@
                 $('#agy-f-name').value = id.split('/').pop();
               }
               box.style.display = 'none';
+              persistDraft();
             };
             box.appendChild(row);
           });
@@ -558,7 +599,7 @@
       }
     };
 
-    // Kiểm tra kết nối
+    // Kiểm tra kết nối (tự chuyển sang gửi test thật nếu hãng không mở /models như GitHub Models)
     $('#agy-f-test').onclick = async () => {
       const payload = buildPayload();
       if (!payload.apiUrl || !payload.externalModelName) {
@@ -569,7 +610,11 @@
       btn.disabled = true;
       setStatus('Đang kiểm tra kết nối...', '');
       try {
-        const res = await rpc('storage:test-model-connection', payload);
+        let res = await rpc('storage:test-model-connection', payload);
+        if (!res?.success && /model list|404|not found|JSON/i.test(String(res?.error || ''))) {
+          const gen = await rpc('storage:test-model-generation', payload);
+          if (gen && gen.success) res = gen;
+        }
         if (res && res.success) {
           setStatus(`Kết nối thành công${res.latencyMs ? ' (' + res.latencyMs + 'ms)' : ''}!`, 'ok');
         } else {
@@ -582,7 +627,10 @@
       }
     };
 
-    $('#agy-f-cancel').onclick = () => backdrop.remove();
+    $('#agy-f-cancel').onclick = () => {
+      if (!isEdit) clearDraft();
+      backdrop.remove();
+    };
 
     $('#agy-f-save').onclick = async () => {
       const payload = buildPayload();
@@ -603,6 +651,7 @@
           btn.textContent = 'Lưu';
           return;
         }
+        if (!isEdit) clearDraft();
         backdrop.remove();
         await refreshModels();
         triggerNativeModelRefresh();
