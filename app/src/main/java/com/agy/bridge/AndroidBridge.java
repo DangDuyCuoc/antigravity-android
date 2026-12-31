@@ -26,6 +26,7 @@ public final class AndroidBridge {
     private final EngineBridge engine;
     private final EngineConfigJson config;
     private final String blobBridgeToken = createBlobBridgeToken();
+    private final com.agy.core.TtsManager tts;
     private volatile WeakReference<MainActivity> activityRef;
 
     public AndroidBridge(Context context, RuntimeManager runtime,
@@ -34,6 +35,7 @@ public final class AndroidBridge {
         this.themeBridge = new ThemeBridge(theme);
         this.engine = new EngineBridge(runtime);
         this.config = new EngineConfigJson(this.appContext, runtime, engine, shizuku, themeBridge);
+        this.tts = new com.agy.core.TtsManager(this.appContext);
     }
 
     /** Host activity, used to dismiss the native splash once the UI has painted. */
@@ -176,6 +178,35 @@ public final class AndroidBridge {
                 }
             }
         }, "AddonRpc").start();
+    }
+
+    @JavascriptInterface
+    public boolean ttsSpeak(String text, String msgId) {
+        return tts.speak(text, msgId);
+    }
+
+    @JavascriptInterface
+    public void ttsStop() {
+        tts.stop();
+    }
+
+    @JavascriptInterface
+    public boolean ttsIsSpeaking() {
+        return tts.isSpeaking();
+    }
+
+    @JavascriptInterface
+    public void ttsSetRate(float rate) {
+        tts.setRate(rate);
+    }
+
+    @JavascriptInterface
+    public float ttsGetRate() {
+        return tts.getRate();
+    }
+
+    public void shutdownTts() {
+        tts.shutdown();
     }
 
     private boolean matchesNativeBridgeToken(String candidate) {

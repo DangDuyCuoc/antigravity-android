@@ -45,10 +45,20 @@
         return;
       }
       const id = 'rpc_' + (++seq) + '_' + Date.now();
-      pending.set(id, { resolve, reject });
+      const timerId = setTimeout(() => {
+        if (pending.has(id)) {
+          pending.delete(id);
+          reject(new Error('Quá thời gian chờ phản hồi từ Proxy (18s)'));
+        }
+      }, 18000);
+      pending.set(id, {
+        resolve: (v) => { clearTimeout(timerId); resolve(v); },
+        reject: (e) => { clearTimeout(timerId); reject(e); },
+      });
       try {
         android.addonRpcAsync(token, id, String(channel), JSON.stringify(args));
       } catch (err) {
+        clearTimeout(timerId);
         pending.delete(id);
         reject(err);
       }
@@ -172,6 +182,54 @@
       html.light .agy-model-note.agy-note-reason { color: #9333ea; }
       html.light .agy-model-note.agy-note-backup { color: #ea580c; }
       html.light .agy-model-note.agy-note-fast { color: #0d9488; }
+      .agy-tts-btn {
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        border: none;
+        background: transparent;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        padding: 0;
+        color: #fbbf24;
+        transition: background .15s, transform .12s, box-shadow .2s, color .15s;
+        flex-shrink: 0;
+      }
+      .agy-tts-btn:hover, .agy-tts-btn:active {
+        background: rgba(251,191,36,0.14);
+        transform: scale(1.06);
+      }
+      .agy-tts-btn.speaking {
+        color: #ef4444;
+        background: rgba(239,68,68,0.16);
+        box-shadow: 0 0 10px rgba(239,68,68,0.35);
+      }
+      html.light .agy-tts-btn { color: #d97706; }
+      html.light .agy-tts-btn.speaking { color: #dc2626; background: rgba(220,38,38,0.12); }
+      .agy-tts-rates {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .agy-tts-rate {
+        border: 1px solid rgba(255,255,255,0.12);
+        background: rgba(255,255,255,0.04);
+        color: #d1d5db;
+        border-radius: 999px;
+        padding: 3px 9px;
+        font-size: 11.5px;
+        cursor: pointer;
+      }
+      .agy-tts-rate.active {
+        border-color: #fbbf24;
+        background: rgba(251,191,36,0.16);
+        color: #fbbf24;
+        font-weight: 600;
+      }
+      html.light .agy-tts-rate { border-color: rgba(0,0,0,0.12); color: #374151; background: rgba(0,0,0,0.03); }
+      html.light .agy-tts-rate.active { border-color: #d97706; color: #b45309; background: rgba(217,119,6,0.12); }
       .agy-cm-sub {
         font-size: 11px;
         color: #8b949e;
@@ -800,7 +858,43 @@
       return model;
     }
 
-    // Quét danh sách model từ API
+    // Quét danh sách model từ API (ưu tiên fetch trực tiếp siêu nhanh, fallback sang RPC proxy)
+    async function discoverDirect(payload) {
+      const base = (payload.apiUrl || '').replace(/\/+$/, '');
+      if (!/^https:\/\//i.test(base) || !payload.apiKey) return null;
+      const ctrl = new AbortController();
+      const tid = setTimeout(() => ctrl.abort(), 10000);
+      try {
+        let url = base + '/models';
+        const headers = { 'Accept': 'application/json' };
+        if (payload.apiFormat === 'google') {
+          url = `${base}/models?key=${encodeURIComponent(payload.apiKey)}`;
+        } else {
+          headers['Authorization'] = `Bearer ${payload.apiKey}`;
+        }
+        const resp = await fetch(url, { method: 'GET', headers, signal: ctrl.signal });
+        if (!resp.ok) {
+          let errMsg = `HTTP ${resp.status}`;
+          try {
+            const j = await resp.json();
+            errMsg = j?.error?.message || j?.message || errMsg;
+          } catch (_) {}
+          return { error: errMsg, models: [] };
+        }
+        const data = await resp.json();
+        const raw = Array.isArray(data?.data) ? data.data : (Array.isArray(data?.models) ? data.models : []);
+        const models = raw.map(it => {
+          const rawId = typeof it === 'string' ? it : (it.id || it.name || '');
+          return payload.apiFormat === 'google' ? rawId.replace(/^models\//, '') : rawId;
+        }).filter(Boolean);
+        return { models };
+      } catch (_) {
+        return null; // CORS or network -> fallback to proxy RPC
+      } finally {
+        clearTimeout(tid);
+      }
+    }
+
     $('#agy-f-scan').onclick = async () => {
       const payload = buildPayload();
       if (!payload.apiUrl) { setStatus('Vui lòng nhập Địa chỉ API trước.', 'err'); return; }
@@ -809,13 +903,16 @@
       btn.textContent = '...';
       setStatus('Đang quét danh sách model...', '');
       try {
-        const res = await rpc('storage:discover-models', {
-          provider: payload.provider,
-          apiFormat: payload.apiFormat,
-          apiUrl: payload.apiUrl,
-          apiKey: payload.apiKey || undefined,
-          existingModelName: isEdit ? existingModel.name : undefined,
-        });
+        let res = await discoverDirect(payload);
+        if (res === null) {
+          res = await rpc('storage:discover-models', {
+            provider: payload.provider,
+            apiFormat: payload.apiFormat,
+            apiUrl: payload.apiUrl,
+            apiKey: payload.apiKey || undefined,
+            existingModelName: isEdit ? existingModel.name : undefined,
+          });
+        }
         const list = Array.isArray(res) ? res : (res?.models || []);
         if (!list.length) {
           setStatus(res?.error || 'Hãng này không hỗ trợ quét danh sách — hãy nhập Mã Model trực tiếp.', 'err');
@@ -823,7 +920,7 @@
           setStatus(`Tìm thấy ${list.length} model — chạm để chọn:`, 'ok');
           const box = $('#agy-f-disc');
           box.innerHTML = '';
-          list.slice(0, 60).forEach((item) => {
+          list.slice(0, 80).forEach((item) => {
             const id = typeof item === 'string' ? item : (item.id || item.name || '');
             if (!id) return;
             const row = document.createElement('div');
@@ -957,16 +1054,62 @@
         }).join('')
       : '<div class="agy-cm-empty">Chưa có Model API ngoài nào. Bấm "+ Thêm Model" để thêm.</div>';
 
+    const autoTts = isAutoTtsEnabled();
+    const curRate = getTtsRate();
+    const rateChoices = [0.9, 1.05, 1.25, 1.5];
+
     sec.innerHTML = `
       <div class="agy-cm-hdr">
         <span class="agy-cm-title">Model API Ngoài</span>
         <button type="button" class="agy-cm-btn-primary" id="agy-cm-add-btn">+ Thêm Model</button>
       </div>
       <div class="agy-cm-card">${listHtml}</div>
+      <div class="agy-cm-hdr" style="margin-top:16px">
+        <span class="agy-cm-title">Đọc giọng nói (TTS)</span>
+        <button type="button" class="agy-cm-btn-sec" id="agy-tts-test-btn" style="padding:4px 10px;font-size:11.5px">Đọc thử</button>
+      </div>
+      <div class="agy-cm-card">
+        <div class="agy-cm-row">
+          <div class="agy-cm-info">
+            <div class="agy-cm-name">Tự đọc khi AI trả lời xong</div>
+            <div class="agy-cm-sub">Tiện nghe báo cáo rảnh tay khi đang lái xe</div>
+          </div>
+          <div class="agy-cm-actions">
+            <button type="button" class="agy-cm-switch ${autoTts ? 'on' : ''}" id="agy-tts-auto-sw" aria-label="Tự đọc TTS"></button>
+          </div>
+        </div>
+        <div class="agy-cm-row">
+          <div class="agy-cm-info">
+            <div class="agy-cm-name">Tốc độ đọc</div>
+          </div>
+          <div class="agy-tts-rates" id="agy-tts-rates">
+            ${rateChoices.map(r => `<button type="button" class="agy-tts-rate${Math.abs(curRate - r) < 0.06 ? ' active' : ''}" data-rate="${r}">${r}x</button>`).join('')}
+          </div>
+        </div>
+      </div>
     `;
 
     sec.querySelector('#agy-cm-add-btn').onclick = () => openModelModal(null);
-    sec.querySelectorAll('.agy-cm-row').forEach((row) => {
+    sec.querySelector('#agy-tts-auto-sw').onclick = (e) => {
+      const next = !isAutoTtsEnabled();
+      setAutoTtsEnabled(next);
+      e.currentTarget.classList.toggle('on', next);
+    };
+    sec.querySelector('#agy-tts-test-btn').onclick = () => {
+      if (ttsSpeaking) {
+        ttsStop();
+      } else {
+        ttsSpeakText('Xin chào Chú Cuội, giọng đọc tiếng Việt của Antigravity đã sẵn sàng phục vụ.', 'tts_test');
+      }
+    };
+    sec.querySelectorAll('#agy-tts-rates .agy-tts-rate').forEach((b) => {
+      b.onclick = () => {
+        const r = parseFloat(b.dataset.rate) || 1.05;
+        setTtsRate(r);
+        sec.querySelectorAll('#agy-tts-rates .agy-tts-rate').forEach(x => x.classList.toggle('active', x === b));
+      };
+    });
+    sec.querySelectorAll('.agy-cm-row[data-idx]').forEach((row) => {
       const m = cachedModels[Number(row.dataset.idx)];
       if (!m) return;
       row.querySelector('[data-act="toggle"]').onclick = async (e) => {
@@ -1099,6 +1242,183 @@
     }
   }
 
+  // --- Native & Web Fallback TTS Controller ---
+  const TTS_AUTO_KEY = 'agy_tts_auto_v1';
+  const TTS_RATE_KEY = 'agy_tts_rate_v1';
+  const ICON_TTS_SPEAK = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
+  const ICON_TTS_STOP = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>';
+
+  let ttsSpeaking = false;
+  let ttsActiveId = '';
+  let ttsSeq = 0;
+  let ttsBootReady = false;
+  const ttsSeenBars = new WeakSet();
+
+  function isAutoTtsEnabled() {
+    try { return localStorage.getItem(TTS_AUTO_KEY) === '1'; } catch (_) { return false; }
+  }
+  function setAutoTtsEnabled(on) {
+    try { localStorage.setItem(TTS_AUTO_KEY, on ? '1' : '0'); } catch (_) {}
+  }
+  function getTtsRate() {
+    const android = window.Android || window.AndroidBridge;
+    if (android && typeof android.ttsGetRate === 'function') {
+      try { const r = Number(android.ttsGetRate()); if (r >= 0.75 && r <= 2.0) return r; } catch (_) {}
+    }
+    try { const s = parseFloat(localStorage.getItem(TTS_RATE_KEY) || '1.05'); return isFinite(s) ? s : 1.05; } catch (_) { return 1.05; }
+  }
+  function setTtsRate(rate) {
+    try { localStorage.setItem(TTS_RATE_KEY, String(rate)); } catch (_) {}
+    const android = window.Android || window.AndroidBridge;
+    if (android && typeof android.ttsSetRate === 'function') {
+      try { android.ttsSetRate(rate); } catch (_) {}
+    }
+  }
+
+  function updateTtsButtonsUi() {
+    document.querySelectorAll('.agy-tts-btn').forEach((btn) => {
+      const isThis = ttsSpeaking && btn.dataset.ttsId === ttsActiveId;
+      btn.classList.toggle('speaking', isThis);
+      btn.innerHTML = isThis ? ICON_TTS_STOP : ICON_TTS_SPEAK;
+      btn.setAttribute('aria-label', isThis ? 'Dừng đọc' : 'Đọc câu trả lời');
+      btn.title = isThis ? 'Dừng đọc' : 'Đọc câu trả lời';
+    });
+  }
+
+  window.__agyTtsState = function (isSpeaking, msgId) {
+    ttsSpeaking = Boolean(isSpeaking);
+    ttsActiveId = ttsSpeaking ? String(msgId || '') : '';
+    updateTtsButtonsUi();
+  };
+
+  function ttsStop() {
+    const android = window.Android || window.AndroidBridge;
+    if (android && typeof android.ttsStop === 'function') {
+      try { android.ttsStop(); } catch (_) {}
+    }
+    if (window.speechSynthesis) {
+      try { window.speechSynthesis.cancel(); } catch (_) {}
+    }
+    window.__agyTtsState(false, '');
+  }
+
+  function ttsSpeakText(text, msgId) {
+    const clean = String(text || '').trim();
+    if (!clean) return;
+    const id = String(msgId || ('tts_' + (++ttsSeq)));
+    const android = window.Android || window.AndroidBridge;
+    if (android && typeof android.ttsSpeak === 'function') {
+      try {
+        android.ttsSpeak(clean, id);
+        return;
+      } catch (_) {}
+    }
+    // Web Speech API fallback when running on older APK without native TtsManager
+    if (window.speechSynthesis && typeof SpeechSynthesisUtterance === 'function') {
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(clean);
+        u.lang = 'vi-VN';
+        u.rate = getTtsRate();
+        u.onstart = () => window.__agyTtsState(true, id);
+        u.onend = () => window.__agyTtsState(false, '');
+        u.onerror = () => window.__agyTtsState(false, '');
+        window.__agyTtsState(true, id);
+        window.speechSynthesis.speak(u);
+      } catch (_) {
+        window.__agyTtsState(false, '');
+      }
+    }
+  }
+
+  function cleanTextForSpeech(rootEl) {
+    if (!rootEl) return '';
+    const clone = rootEl.cloneNode(true);
+    // Strip buttons, toolbars, SVGs, thought toggles
+    clone.querySelectorAll('button, svg, style, script, nav, [role="tooltip"], .agy-tts-btn').forEach(n => n.remove());
+    // Replace lengthy code blocks with a brief spoken cue
+    clone.querySelectorAll('pre').forEach((pre) => {
+      const sp = document.createElement('span');
+      sp.textContent = ' (có một đoạn mã). ';
+      pre.replaceWith(sp);
+    });
+    let txt = (clone.innerText || clone.textContent || '');
+    txt = txt
+      .replace(/https?:\/\/\S+/gi, ' đường dẫn ')
+      .replace(/[`*_~#>|]/g, ' ')
+      .replace(/\s*\n+\s*/g, '. ')
+      .replace(/\.{2,}/g, '.')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+    return txt;
+  }
+
+  function findMessageContentForBar(bar) {
+    let cur = bar.parentElement;
+    for (let depth = 0; cur && cur !== document.body && depth < 7; depth++) {
+      // Look for prose/markdown container inside this message wrapper (not containing multiple action bars)
+      const barsInside = cur.querySelectorAll('button[aria-label="Bad response"]').length;
+      if (barsInside > 1) break;
+      const prose = cur.querySelector('.prose, [class*="markdown"], [data-testid*="message"]');
+      if (prose && (prose.innerText || '').trim().length > 10) {
+        return prose;
+      }
+      if ((cur.innerText || '').trim().length > 20) {
+        // Check if parent has sibling text container
+        const prev = cur.previousElementSibling;
+        if (prev && (prev.innerText || '').trim().length > 15 && !prev.querySelector('button[aria-label="Bad response"]')) {
+          return prev;
+        }
+        return cur;
+      }
+      cur = cur.parentElement;
+    }
+    return bar.parentElement;
+  }
+
+  function injectTtsButtons() {
+    const badBtns = document.querySelectorAll('button[aria-label="Bad response"]');
+    for (let i = 0; i < badBtns.length; i++) {
+      const badBtn = badBtns[i];
+      const bar = badBtn.parentElement;
+      if (!bar) continue;
+      if (bar.querySelector('.agy-tts-btn')) continue;
+
+      const ttsId = 'msg_' + (++ttsSeq);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'agy-tts-btn';
+      btn.dataset.ttsId = ttsId;
+      btn.innerHTML = ICON_TTS_SPEAK;
+      btn.setAttribute('aria-label', 'Đọc câu trả lời');
+      btn.title = 'Đọc câu trả lời';
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (ttsSpeaking && ttsActiveId === ttsId) {
+          ttsStop();
+          return;
+        }
+        const contentEl = findMessageContentForBar(bar);
+        const text = cleanTextForSpeech(contentEl);
+        if (text) ttsSpeakText(text, ttsId);
+      });
+      badBtn.insertAdjacentElement('afterend', btn);
+
+      // Auto-TTS for newly completed AI response when Auto-TTS is ON
+      if (!ttsSeenBars.has(bar)) {
+        ttsSeenBars.add(bar);
+        if (ttsBootReady && isAutoTtsEnabled() && i === badBtns.length - 1) {
+          setTimeout(() => {
+            const contentEl = findMessageContentForBar(bar);
+            const text = cleanTextForSpeech(contentEl);
+            if (text && text.length > 5) ttsSpeakText(text, ttsId);
+          }, 350);
+        }
+      }
+    }
+  }
+
   // Observe DOM changes lightly (debounced) to mount whenever Settings -> Models or Usage opens
   let timer = null;
   let rafId = 0;
@@ -1114,6 +1434,7 @@
       timer = null;
       ensureMounted();
       decorateModelTags();
+      injectTtsButtons();
     }, 180);
   });
 
@@ -1122,6 +1443,9 @@
     obs.observe(document.documentElement, { childList: true, subtree: true });
     ensureMounted();
     decorateModelTags();
+    injectTtsButtons();
+    // Avoid auto-reading historical messages on initial chat load
+    setTimeout(() => { ttsBootReady = true; }, 2000);
     // Pre-warm model list silently in background
     setTimeout(refreshModels, 1200);
   }

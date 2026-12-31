@@ -1,4 +1,4 @@
-# Antigravity Android — DangDuyCuoc Edition (`v3.8.7`)
+# Antigravity Android — DangDuyCuoc Edition (`v3.8.8`)
 
 > **Hướng dẫn nhanh cho AI & Developer:** Đọc kỹ file này trước khi chỉnh sửa, nâng cấp hoặc merge code từ upstream (`werdio325-png/antigravity-android`).
 
@@ -6,29 +6,34 @@
 
 ## 1. Tổng quan bản Fork
 - **Repo cá nhân:** `DangDuyCuoc/antigravity-android` (fork từ `werdio325-png/antigravity-android`).
-- **Phiên bản hiện tại:** `v3.8.7` (`versionCode=50`, `package="com.agy"`, port `45157`, Gateway port `45160`, Custom Provider Proxy port `50999`).
+- **Phiên bản hiện tại:** `v3.8.8` (`versionCode=51`, `package="com.agy"`, port `45157`, Gateway port `45160`, Custom Provider Proxy port `50999`).
 - **Mục tiêu:** Giữ toàn bộ sức mạnh Linux ARM64 cục bộ (`pkg`, Python, Node, Git, Shizuku `rish`, `agy-daemon`, truy cập `/sdcard` & mạng LAN) của `com.agy`, đồng thời tích hợp **Model API Ngoài (BYOK)** chạy chung danh sách với model Google gốc và các tính năng tiện ích từ app **Google Antigravity Mobile**.
 
 ---
 
 ## 2. Danh sách các tối ưu & tính năng đã tích hợp
 
-### A. Tích hợp Model API Ngoài — BYOK (`v3.8.0` → `v3.8.7`)
+### A. Tích hợp Model API Ngoài — BYOK & TTS Native (`v3.8.0` → `v3.8.8`)
 - **Proxy lõi (`app/src/main/java/com/agy/core/CustomProviderProxy.java` + `config/custom-providers.zip`):**
   - Đóng gói lõi `vahapogut/antigravity-add-model` v2.3.0 vào `config/custom-providers.zip` (được `modules/builder/05_stage_assets.py` đóng gói vào assets và tự giải nén bằng marker `vahapogut-2.3.0-agy1`).
   - Tự động khởi chạy ngầm trên `127.0.0.1:50999` ngay khi mở app (dùng `runtime/bin/node` kèm `LD_LIBRARY_PATH`), không hiện popup hay toast thừa.
-  - Hợp nhất danh sách model Google gốc và model API ngoài (GitHub Models, Gemini API, Groq, OpenRouter, OpenAI-compatible...) trong cùng khung chọn model; hỗ trợ chuỗi dự phòng (fallback chain) tự động.
+  - Hợp nhất danh sách model Google gốc và model API ngoài (GitHub Models, Gemini API, Groq, OpenRouter, Mistral, Cerebras, OpenAI-compatible...) trong cùng khung chọn model; hỗ trợ chuỗi dự phòng (fallback chain) tự động.
   - Các bản vá tích hợp trong dist: thêm `maxInputTokens`, lược bỏ trường `reasoning_content` khi gọi Groq/OpenAI, và điều hướng `browserLauncher` qua `am broadcast com.agy.ACTION_OPEN_URL`.
   - Hỗ trợ `invokeRpcSync()` để gọi RPC nội bộ trực tiếp từ Java.
+- **Đọc giọng nói Native TTS (`app/src/main/java/com/agy/core/TtsManager.java` + `AndroidBridge.java`, `v3.8.8`):**
+  - Sử dụng Android `TextToSpeech` gốc ưu tiên tiếng Việt (`vi-VN`), 0 độ trễ, hoạt động offline, tự chia đoạn ≤800 ký tự cho báo cáo dài.
+  - Gắn nút Loa tròn SVG (`#fbbf24` → `#ef4444` khi đang đọc) trên mỗi câu trả lời AI, tự lọc sạch Markdown/code/URL.
+  - Hỗ trợ công tắc **Tự đọc khi AI trả lời xong (Auto-TTS)**, chọn tốc độ (`0.9x` / `1.05x` / `1.25x` / `1.5x`) và nút **Đọc thử** trong **Settings → Models**.
 - **Cầu nối Native–Web (`AndroidBridge.java` + `MainActivity.java`):**
-  - Bổ sung `AndroidBridge.addonRpcAsync` (có xác thực `blobBridgeToken`) và `MainActivity.evalMainJs` để giao diện web giao tiếp trực tiếp với proxy model ngoài.
+  - Bổ sung `AndroidBridge.addonRpcAsync` (có xác thực `blobBridgeToken`), nhóm hàm `ttsSpeak`/`ttsStop`/`ttsSetRate`/`ttsGetRate`, và `MainActivity.evalMainJs`.
 - **Giao diện quản lý Tiếng Việt chuẩn Native (`web/custom_models_preload.js` + `web/index.html` + `web/patch_main.py`):**
   - Mục **Model API Ngoài** gắn trực tiếp trong **Settings → Models** (căn lề đồng bộ thẻ gốc, loại trừ ngăn `< Usage` ở màn hình chat).
   - Giao diện 100% tiếng Việt, đồng bộ màu/font/cỡ chữ với Antigravity gốc: công tắc bật/tắt, nút tròn icon SVG Sửa (vàng) / Xóa (đỏ), hộp xác nhận gọn (`290px`, đặt ở `26vh`).
   - **Tô màu chú thích `[...]` (`v3.8.7`):** Tự động tô màu chữ nổi bật theo vai trò (`[Code...]`, `[Chat...]`, `[Đa năng...]`, `[Chuyên sâu...]`, `[Suy luận...]`, `[Dự phòng...]`, `[Hỏi đáp...]`) cả trong menu chọn Model lẫn `Settings → Models`, hỗ trợ Dark & Light Mode, an toàn 100% với React DOM.
   - **Custom Dropdown gọn đẹp (`v3.8.7`):** Thay toàn bộ `<select>` native trong modal Thêm/Sửa Model API bằng menu xổ xuống tự thiết kế (`12.5px`), khắc phục hoàn toàn hộp thoại chữ khổng lồ của Android WebView.
+  - **Quét Model trực tiếp HTTPS + Timeout 18s (`v3.8.8`):** Quét danh sách model (<1s) trực tiếp qua `/models`, fallback sang RPC proxy có timeout bảo vệ không bao giờ treo nút `...`.
   - **Bảng Markdown kéo ngang như Excel (`v3.8.7`):** Tự co giãn cột theo nội dung (`width: max-content`), không bẻ chữ tiêu đề/mã, vuốt ngang mượt trên màn hình điện thoại.
-  - Form thêm/sửa rút gọn gồm: Nhà cung cấp (có sẵn preset **GitHub (GPT-4.1 / 4o)**, Gemini, Groq, OpenRouter, OpenAI...), Base URL, API Key, Model ID + nút Quét, Tên hiển thị, Model dự phòng.
+  - Form thêm/sửa rút gọn gồm: Nhà cung cấp (có sẵn preset **GitHub (GPT-4.1 / 4o)**, Gemini, Groq, OpenRouter, OpenAI, Mistral...), Base URL, API Key, Model ID + nút Quét, Tên hiển thị, Model dự phòng.
   - Tự lưu nháp form bằng `sessionStorage` (`agy_cm_add_draft_v1`) chống mất dữ liệu khi chuyển app copy API Key.
   - Nút **Kiểm tra** tự động fallback sang `storage:test-model-generation` khi nhà cung cấp không hỗ trợ endpoint `/models` (ví dụ GitHub Models).
   - Nút nhanh **"+ Thêm Model API"** trong khung chọn model (`web/patch_main.py`) mở trực tiếp `window.__agyOpenQuickAddModel()`.
