@@ -140,7 +140,7 @@ public final class AndroidBridge {
     @JavascriptInterface
     public void showModelGateway(String token) {
         if (!matchesNativeBridgeToken(token)) {
-            Log.w(TAG, "showModelGateway ignored: invalid native bridge token");
+            android.util.Log.w("AndroidBridge", "showModelGateway ignored: invalid native bridge token");
             return;
         }
         ui.showModelGateway();
