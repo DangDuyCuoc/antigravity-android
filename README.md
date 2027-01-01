@@ -1,3 +1,14 @@
+<!-- AI-HANDOFF-SYNC:START -->
+## 📌 Trạng Thái Phiên Bản & Bàn Giao AI (AI Handoff)
+
+- **Phiên bản hiện tại:** `v3.9.0` (Cập nhật: `2027-01-01`)
+- **Package Name:** `com.agy` (Android ARM64 / `aarch64`)
+- **CI/CD Build APK:** [`.github/workflows/build-and-release.yml`](./.github/workflows/build-and-release.yml)
+- **Tài liệu chi tiết:** Xem đầy đủ lịch sử từng phiên bản tại **[`CHANGELOG.md`](./CHANGELOG.md)**, tùy biến cá nhân tại [`CUOI_EDITION.md`](./CUOI_EDITION.md) và ghi chú phát hành tại [`RELEASE_NOTES.md`](./RELEASE_NOTES.md).
+- **Tóm tắt bản mới nhất (`v3.9.0`):** Tích hợp micro nhận dạng giọng nói offline **TinyASR** native (nút mic phóng to, khoảng cách thoáng) cho giao tiếp giọng nói 2 chiều rảnh tay cùng hệ thống TTS 3 engine (Gemini 2.5 Flash TTS, Edge-TTS Hoài My/Nam Minh, Android Offline TTS có Pause/Resume chính xác).
+- **Quy tắc bắt buộc khi cập nhật bản mới:** Mọi commit nâng phiên bản để build APK **bắt buộc** phải cập nhật `CHANGELOG.md` và block này trong `README.md` để AI ở mọi môi trường (Android / Windows) tiếp quản ngay.
+<!-- AI-HANDOFF-SYNC:END -->
+
 > **📌 DangDuyCuoc Custom Fork (`v3.8.6`):** Bản tùy biến tích hợp **Model API Ngoài (BYOK)** chạy chung danh sách với model Google gốc (proxy tự chạy ngầm, giao diện Việt hóa chuẩn native), Auto-Recovery, Native Gateway Notification (`Finished runs` / `Needs you`), Chia sẻ Ảnh/File/Văn bản (`ACTION_SEND`, `SEND_MULTIPLE`, `PROCESS_TEXT`), và Quick Settings Tile.  
 > 👉 **AI & Developer xem tài liệu kỹ thuật chi tiết tại: [`CUOI_EDITION.md`](./CUOI_EDITION.md)**
 
