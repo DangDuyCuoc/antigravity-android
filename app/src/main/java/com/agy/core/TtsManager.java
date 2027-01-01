@@ -23,8 +23,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  * Dual-Engine Vietnamese Text-to-Speech manager for Antigravity.
  * Supports:
  *  - Edge-TTS neural voices: vi-VN-HoaiMyNeural (Hoai My), vi-VN-NamMinhNeural (Nam Minh)
- *    with automatic fallback to offline Android TTS when offline/unavailable.
- *  - Native Android offline TextToSpeech ("android") with 0-latency playback.
+ *    with true MediaPlayer pause/resume and automatic fallback to offline Android TTS.
+ *  - Native Android offline TextToSpeech ("android") with chunk-level pause/resume.
  */
 public final class TtsManager {
 
@@ -45,11 +45,17 @@ public final class TtsManager {
     private volatile boolean ready = false;
     private volatile boolean initializing = false;
     private volatile boolean speaking = false;
+    private volatile boolean paused = false;
+    private volatile boolean usingEdge = false;
     private volatile String activeMsgId = "";
     private volatile String pendingText = null;
     private volatile String pendingMsgId = null;
     private volatile float speechRate = 1.05f;
     private volatile String voiceId = VOICE_HOAIMY;
+
+    // Android TTS chunk state for chunk-level pause/resume
+    private List<String> androidChunks = new ArrayList<String>();
+    private int androidChunkIndex = 0;
     private int lastChunkIndex = 0;
 
     private static TtsManager sShared;
@@ -86,12 +92,12 @@ public final class TtsManager {
                                 String m = pendingMsgId;
                                 pendingText = null;
                                 pendingMsgId = null;
-                                speakAndroidInternal(t, m);
+                                speakAndroidInternal(t, m, 0);
                             }
                         } else {
                             Log.w(TAG, "TextToSpeech init failed: status=" + status);
                             ready = false;
-                            notifyWeb(false, "");
+                            notifyWeb("idle", "");
                         }
                     }
                 }
@@ -124,24 +130,39 @@ public final class TtsManager {
         tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
             @Override
             public void onStart(String utteranceId) {
+                if (paused) return;
+                if (utteranceId != null) {
+                    int idx = utteranceId.lastIndexOf('_');
+                    if (idx >= 0) {
+                        try {
+                            androidChunkIndex = Integer.parseInt(utteranceId.substring(idx + 1));
+                        } catch (Exception ignored) {}
+                    }
+                }
                 speaking = true;
-                notifyWeb(true, activeMsgId);
+                notifyWeb("playing", activeMsgId);
             }
 
             @Override
             public void onDone(String utteranceId) {
+                if (paused) return;
                 if (utteranceId != null && utteranceId.endsWith("_" + lastChunkIndex)) {
                     speaking = false;
+                    paused = false;
                     activeMsgId = "";
-                    notifyWeb(false, "");
+                    androidChunks.clear();
+                    androidChunkIndex = 0;
+                    notifyWeb("idle", "");
                 }
             }
 
             @Override
             public void onError(String utteranceId) {
+                if (paused) return;
                 speaking = false;
+                paused = false;
                 activeMsgId = "";
-                notifyWeb(false, "");
+                notifyWeb("idle", "");
             }
         });
     }
@@ -156,63 +177,123 @@ public final class TtsManager {
         final String clean = text.trim();
         final String id = msgId != null ? msgId : "";
         final String chosenVoice = this.voiceId;
+        this.paused = false;
 
         if (!VOICE_ANDROID.equals(chosenVoice)) {
+            usingEdge = true;
             activeMsgId = id;
             speaking = true;
-            notifyWeb(true, id);
+            notifyWeb("playing", id);
             new Thread(new Runnable() {
                 @Override
                 public void run() {
                     boolean ok = speakEdgePipeline(clean, id, chosenVoice, gen);
                     if (!ok && generation.get() == gen) {
                         Log.w(TAG, "Edge-TTS failed; falling back to offline Android TTS");
-                        speakAndroid(clean, id);
+                        speakAndroid(clean, id, 0);
                     }
                 }
             }, "AgyEdgeTts").start();
             return true;
         }
-        return speakAndroid(clean, id);
+        return speakAndroid(clean, id, 0);
     }
 
-    private synchronized boolean speakAndroid(String clean, String id) {
+    private synchronized boolean speakAndroid(String clean, String id, int startChunk) {
+        usingEdge = false;
         if (!ready) {
             pendingText = clean;
             pendingMsgId = id;
             activeMsgId = id;
             speaking = true;
-            notifyWeb(true, id);
+            paused = false;
+            notifyWeb("playing", id);
             ensureInit();
             return true;
         }
-        return speakAndroidInternal(clean, id);
+        return speakAndroidInternal(clean, id, startChunk);
     }
 
-    private boolean speakAndroidInternal(String text, String msgId) {
+    private boolean speakAndroidInternal(String text, String msgId, int startChunk) {
         if (tts == null) return false;
         try {
             tts.setSpeechRate(speechRate);
-            List<String> chunks = splitChunks(text, MAX_CHUNK_LEN);
+            List<String> chunks = (startChunk == 0 || androidChunks.isEmpty())
+                    ? splitChunks(text, MAX_CHUNK_LEN)
+                    : androidChunks;
             if (chunks.isEmpty()) return false;
+            androidChunks = chunks;
+            int from = Math.max(0, Math.min(startChunk, chunks.size() - 1));
+            androidChunkIndex = from;
             activeMsgId = msgId;
             speaking = true;
+            paused = false;
             lastChunkIndex = chunks.size() - 1;
             String batchPrefix = "agy_tts_" + System.currentTimeMillis() + "_";
-            for (int i = 0; i < chunks.size(); i++) {
-                int mode = (i == 0) ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD;
+            for (int i = from; i < chunks.size(); i++) {
+                int mode = (i == from) ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD;
                 Bundle params = new Bundle();
                 params.putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, batchPrefix + i);
                 tts.speak(chunks.get(i), mode, params, batchPrefix + i);
             }
-            notifyWeb(true, msgId);
+            notifyWeb("playing", msgId);
             return true;
         } catch (Exception e) {
             Log.w(TAG, "speak error: " + e.getMessage());
             speaking = false;
+            paused = false;
             activeMsgId = "";
-            notifyWeb(false, "");
+            notifyWeb("idle", "");
             return false;
+        }
+    }
+
+    public synchronized void pause() {
+        if (!speaking || paused) return;
+        paused = true;
+        if (usingEdge) {
+            if (mediaPlayer != null) {
+                try {
+                    if (mediaPlayer.isPlaying()) {
+                        mediaPlayer.pause();
+                    }
+                } catch (Exception ignored) {}
+            }
+        } else {
+            if (tts != null) {
+                try { tts.stop(); } catch (Exception ignored) {}
+            }
+        }
+        notifyWeb("paused", activeMsgId);
+    }
+
+    public synchronized void resume() {
+        if (!speaking || !paused) return;
+        paused = false;
+        if (usingEdge) {
+            if (mediaPlayer != null) {
+                try {
+                    mediaPlayer.start();
+                } catch (Exception ignored) {}
+            }
+            notifyWeb("playing", activeMsgId);
+        } else {
+            if (!androidChunks.isEmpty()) {
+                speakAndroidInternal("", activeMsgId, androidChunkIndex);
+            } else {
+                speaking = false;
+                activeMsgId = "";
+                notifyWeb("idle", "");
+            }
+        }
+    }
+
+    public synchronized void togglePause() {
+        if (!speaking) return;
+        if (paused) {
+            resume();
+        } else {
+            pause();
         }
     }
 
@@ -223,8 +304,6 @@ public final class TtsManager {
         }
         List<String> chunks = splitChunks(text, 550);
         if (chunks.isEmpty()) return false;
-        int pct = Math.round((speechRate - 1.0f) * 100f);
-        String rateArg = (pct >= 0 ? "+" : "") + pct + "%";
 
         File cacheDir = new File(appContext.getCacheDir(), "agy_tts");
         if (!cacheDir.exists()) cacheDir.mkdirs();
@@ -236,6 +315,12 @@ public final class TtsManager {
 
         for (int i = 0; i < chunks.size(); i++) {
             if (generation.get() != gen) return true;
+            // Wait if user paused between chunks
+            while (paused && generation.get() == gen) {
+                try { Thread.sleep(150); } catch (InterruptedException ignored) { break; }
+            }
+            if (generation.get() != gen) return true;
+
             File outMp3 = new File(cacheDir, "chunk_" + gen + "_" + i + ".mp3");
             boolean synthesized = false;
             for (int attempt = 0; attempt < 2 && !synthesized; attempt++) {
@@ -301,8 +386,9 @@ public final class TtsManager {
         }
         if (generation.get() == gen) {
             speaking = false;
+            paused = false;
             activeMsgId = "";
-            notifyWeb(false, "");
+            notifyWeb("idle", "");
         }
         return true;
     }
@@ -352,10 +438,13 @@ public final class TtsManager {
                 }
                 mediaPlayer = mp;
             }
-            mp.start();
+            // Respect pause if user tapped Pause right while chunk was synthesizing
+            if (!paused) {
+                mp.start();
+            }
             synchronized (lock) {
-                while (!finished[0] && generation.get() == gen) {
-                    lock.wait(250);
+                while ((!finished[0] || paused) && generation.get() == gen) {
+                    lock.wait(200);
                 }
             }
             return ok[0];
@@ -367,12 +456,8 @@ public final class TtsManager {
                 if (mediaPlayer == mp) mediaPlayer = null;
             }
             if (mp != null) {
-                try {
-                    if (mp.isPlaying()) mp.stop();
-                } catch (Exception ignored) {}
-                try {
-                    mp.release();
-                } catch (Exception ignored) {}
+                try { if (mp.isPlaying()) mp.stop(); } catch (Exception ignored) {}
+                try { mp.release(); } catch (Exception ignored) {}
             }
         }
     }
@@ -380,6 +465,9 @@ public final class TtsManager {
     private synchronized void stopPlaybackOnly() {
         pendingText = null;
         pendingMsgId = null;
+        paused = false;
+        androidChunks.clear();
+        androidChunkIndex = 0;
         if (activeEdgeProcess != null) {
             try { activeEdgeProcess.destroyForcibly(); } catch (Exception ignored) {}
             activeEdgeProcess = null;
@@ -398,18 +486,17 @@ public final class TtsManager {
         generation.incrementAndGet();
         stopPlaybackOnly();
         speaking = false;
+        paused = false;
         activeMsgId = "";
-        notifyWeb(false, "");
+        notifyWeb("idle", "");
     }
 
     public boolean isSpeaking() {
-        if (mediaPlayer != null) {
-            try { if (mediaPlayer.isPlaying()) return true; } catch (Exception ignored) {}
-        }
-        if (tts != null && ready) {
-            try { return speaking || tts.isSpeaking(); } catch (Exception ignored) {}
-        }
-        return speaking;
+        return speaking && !paused;
+    }
+
+    public boolean isPaused() {
+        return speaking && paused;
     }
 
     public synchronized void setRate(float rate) {
@@ -441,6 +528,7 @@ public final class TtsManager {
         generation.incrementAndGet();
         stopPlaybackOnly();
         speaking = false;
+        paused = false;
         activeMsgId = "";
         ready = false;
         initializing = false;
@@ -450,11 +538,11 @@ public final class TtsManager {
         }
     }
 
-    private void notifyWeb(boolean isSpeaking, String msgId) {
+    private void notifyWeb(String state, String msgId) {
         MainActivity act = MainActivity.activeActivity;
         if (act != null) {
             String js = "window.__agyTtsState && window.__agyTtsState("
-                    + (isSpeaking ? "true" : "false") + ","
+                    + JSONObject.quote(state != null ? state : "idle") + ","
                     + JSONObject.quote(msgId != null ? msgId : "") + ");";
             act.evalMainJs(js);
         }

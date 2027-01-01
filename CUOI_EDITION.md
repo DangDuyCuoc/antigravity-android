@@ -1,4 +1,4 @@
-# Antigravity Android — DangDuyCuoc Edition (`v3.8.9`)
+# Antigravity Android — DangDuyCuoc Edition (`v3.8.11`)
 
 > **Hướng dẫn nhanh cho AI & Developer:** Đọc kỹ file này trước khi chỉnh sửa, nâng cấp hoặc merge code từ upstream (`werdio325-png/antigravity-android`).
 
@@ -6,24 +6,24 @@
 
 ## 1. Tổng quan bản Fork
 - **Repo cá nhân:** `DangDuyCuoc/antigravity-android` (fork từ `werdio325-png/antigravity-android`).
-- **Phiên bản hiện tại:** `v3.8.9` (`versionCode=52`, `package="com.agy"`, port `45157`, Gateway port `45160`, Custom Provider Proxy port `50999`).
+- **Phiên bản hiện tại:** `v3.8.11` (`versionCode=54`, `package="com.agy"`, port `45157`, Gateway port `45160`, Custom Provider Proxy port `50999`).
 - **Mục tiêu:** Giữ toàn bộ sức mạnh Linux ARM64 cục bộ (`pkg`, Python, Node, Git, Shizuku `rish`, `agy-daemon`, truy cập `/sdcard` & mạng LAN) của `com.agy`, đồng thời tích hợp **Model API Ngoài (BYOK)** chạy chung danh sách với model Google gốc và các tính năng tiện ích từ app **Google Antigravity Mobile**.
 
 ---
 
 ## 2. Danh sách các tối ưu & tính năng đã tích hợp
 
-### A. Tích hợp Model API Ngoài — BYOK & Dual-Engine TTS (`v3.8.0` → `v3.8.9`)
+### A. Tích hợp Model API Ngoài — BYOK & Dual-Engine TTS (`v3.8.0` → `v3.8.11`)
 - **Proxy lõi (`app/src/main/java/com/agy/core/CustomProviderProxy.java` + `config/custom-providers.zip`):**
   - Đóng gói lõi `vahapogut/antigravity-add-model` v2.3.0 vào `config/custom-providers.zip` (được `modules/builder/05_stage_assets.py` đóng gói vào assets và tự giải nén bằng marker `vahapogut-2.3.0-agy1`).
   - Tự động khởi chạy ngầm trên `127.0.0.1:50999` ngay khi mở app (dùng `runtime/bin/node` kèm `LD_LIBRARY_PATH`), không hiện popup hay toast thừa.
   - Hợp nhất danh sách model Google gốc và model API ngoài (GitHub Models, Gemini API, Groq, OpenRouter, Mistral, Cerebras, OpenAI-compatible...) trong cùng khung chọn model; hỗ trợ chuỗi dự phòng (fallback chain) tự động.
   - Các bản vá tích hợp trong dist: thêm `maxInputTokens`, lược bỏ trường `reasoning_content` khi gọi Groq/OpenAI, và điều hướng `browserLauncher` qua `am broadcast com.agy.ACTION_OPEN_URL`.
   - Hỗ trợ `invokeRpcSync()` để gọi RPC nội bộ trực tiếp từ Java.
-- **Đọc giọng nói Dual-Engine TTS (`TtsManager.java` + `GatewayDispatcher.java` + `agy-say`, `v3.8.8` → `v3.8.9`):**
-  - Hỗ trợ 3 giọng chọn 1 chạm trong **Settings → Models → Đọc giọng nói (TTS)**: **Hoài My (Nữ)** (`vi-VN-HoaiMyNeural`), **Nam Minh (Nam)** (`vi-VN-NamMinhNeural`) qua Edge-TTS phát trực tiếp bằng `MediaPlayer`, và **Android (Offline)** (tự động fallback khi mất mạng).
-  - Gắn nút Loa tròn SVG (`#fbbf24` → `#ef4444` khi đang đọc) trên mỗi câu trả lời AI, tự lọc sạch Markdown/code/URL.
-  - Hỗ trợ công tắc **Tự đọc khi AI trả lời xong (Auto-TTS)**, chọn tốc độ (`0.9x` / `1.05x` / `1.25x` / `1.5x`), nút **Đọc thử**, và lệnh CLI **`agy-say`** (qua Gateway `127.0.0.1:45160`) để AI tự cất tiếng đọc khi người dùng ra lệnh lúc đang lái xe.
+- **Đọc giọng nói Dual-Engine TTS (`TtsManager.java` + `GatewayDispatcher.java` + `agy-say`, `v3.8.8` → `v3.8.11`):**
+  - Hỗ trợ 3 giọng chọn 1 chạm trong **Settings → Models → Đọc giọng nói (TTS)**: **Hoài My (Nữ)** (`vi-VN-HoaiMyNeural`), **Nam Minh (Nam)** (`vi-VN-NamMinhNeural`) qua Edge-TTS phát bằng `MediaPlayer`, và **Android (Offline)** (tự động fallback khi mất mạng).
+  - **Tạm dừng & Nghe tiếp chuẩn từng giây (`v3.8.11`):** Nút Loa dưới bài hiện **icon loa tĩnh** khi dừng và **icon loa kèm 3 vạch sóng âm nhảy động** khi đang đọc; kèm **nút tròn nổi Play/Pause góc trên phải kiểu Gemini** (chạm để Tạm dừng/Nghe tiếp đúng chỗ đang dở, nhấn giữ 0.5s để tắt hẳn).
+  - Hỗ trợ công tắc **Tự đọc khi AI trả lời xong (Auto-TTS)**, chọn tốc độ (`0.9x` / `1.05x` / `1.25x` / `1.5x`), nút **Đọc thử**, và lệnh CLI **`agy-say`** (qua Gateway `127.0.0.1:45160`).
 - **Cầu nối Native–Web (`AndroidBridge.java` + `MainActivity.java`):**
   - Bổ sung `AndroidBridge.addonRpcAsync` (có xác thực `blobBridgeToken`), nhóm hàm `ttsSpeak`/`ttsStop`/`ttsSetRate`/`ttsGetRate`, và `MainActivity.evalMainJs`.
 - **Giao diện quản lý Tiếng Việt chuẩn Native (`web/custom_models_preload.js` + `web/index.html` + `web/patch_main.py`):**

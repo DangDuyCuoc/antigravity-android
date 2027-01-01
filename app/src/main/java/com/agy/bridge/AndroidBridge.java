@@ -191,6 +191,21 @@ public final class AndroidBridge {
     }
 
     @JavascriptInterface
+    public void ttsPause() {
+        tts.pause();
+    }
+
+    @JavascriptInterface
+    public void ttsResume() {
+        tts.resume();
+    }
+
+    @JavascriptInterface
+    public void ttsTogglePause() {
+        tts.togglePause();
+    }
+
+    @JavascriptInterface
     public boolean ttsIsSpeaking() {
         return tts.isSpeaking();
     }

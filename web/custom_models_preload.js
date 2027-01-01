@@ -202,12 +202,54 @@
         transform: scale(1.06);
       }
       .agy-tts-btn.speaking {
-        color: #ef4444;
-        background: rgba(239,68,68,0.16);
-        box-shadow: 0 0 10px rgba(239,68,68,0.35);
+        color: #38bdf8;
+        background: rgba(56,189,248,0.14);
+        box-shadow: 0 0 10px rgba(56,189,248,0.28);
       }
+      .agy-tts-btn.paused {
+        color: #fbbf24;
+        background: rgba(251,191,36,0.12);
+      }
+      @keyframes agyWavePulse {
+        0%, 100% { opacity: 0.25; transform: scaleY(0.55); }
+        50% { opacity: 1; transform: scaleY(1); }
+      }
+      .agy-tts-btn .agy-w1, .agy-tts-btn .agy-w2, .agy-tts-btn .agy-w3 {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: agyWavePulse 0.9s ease-in-out infinite;
+      }
+      .agy-tts-btn .agy-w2 { animation-delay: 0.18s; }
+      .agy-tts-btn .agy-w3 { animation-delay: 0.36s; }
+      #agy-tts-fab {
+        position: fixed;
+        top: 58px;
+        right: 14px;
+        z-index: 9998;
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        border: none;
+        background: #38bdf8;
+        color: #0b1220;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        padding: 0;
+        box-shadow: 0 6px 20px rgba(56,189,248,0.42);
+        transition: transform .15s, background .15s, box-shadow .2s;
+        -webkit-tap-highlight-color: transparent;
+      }
+      #agy-tts-fab.visible { display: inline-flex; }
+      #agy-tts-fab.paused {
+        background: #93c5fd;
+        box-shadow: 0 6px 18px rgba(147,197,253,0.38);
+      }
+      #agy-tts-fab:active { transform: scale(0.92); }
       html.light .agy-tts-btn { color: #d97706; }
-      html.light .agy-tts-btn.speaking { color: #dc2626; background: rgba(220,38,38,0.12); }
+      html.light .agy-tts-btn.speaking { color: #0284c7; background: rgba(2,132,199,0.12); }
+      html.light #agy-tts-fab { background: #60a5fa; color: #0f172a; box-shadow: 0 6px 18px rgba(37,99,235,0.28); }
       .agy-tts-rates {
         display: flex;
         gap: 6px;
@@ -1268,9 +1310,14 @@
   const TTS_AUTO_KEY = 'agy_tts_auto_v1';
   const TTS_RATE_KEY = 'agy_tts_rate_v1';
   const TTS_VOICE_KEY = 'agy_tts_voice_v1';
-  const ICON_TTS_SPEAK = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
-  const ICON_TTS_STOP = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>';
+  // Idle/paused: clean speaker icon only (no waves)
+  const ICON_TTS_IDLE = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/></svg>';
+  // Playing: speaker + 3 animated pulsing soundwave bars
+  const ICON_TTS_WAVES = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="10 5 5 9 2 9 2 15 5 15 10 19 10 5"/><line class="agy-w1" x1="14" y1="9" x2="14" y2="15"/><line class="agy-w2" x1="17.5" y1="6.5" x2="17.5" y2="17.5"/><line class="agy-w3" x1="21" y1="9.5" x2="21" y2="14.5"/></svg>';
+  const ICON_FAB_PAUSE = '<svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>';
+  const ICON_FAB_PLAY = '<svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" style="margin-left:2px"><polygon points="6 4 20 12 6 20 6 4"/></svg>';
 
+  let ttsState = 'idle'; // 'idle' | 'playing' | 'paused'
   let ttsSpeaking = false;
   let ttsActiveId = '';
   let ttsSeq = 0;
@@ -1313,19 +1360,74 @@
     }
   }
 
-  function updateTtsButtonsUi() {
-    document.querySelectorAll('.agy-tts-btn').forEach((btn) => {
-      const isThis = ttsSpeaking && btn.dataset.ttsId === ttsActiveId;
-      btn.classList.toggle('speaking', isThis);
-      btn.innerHTML = isThis ? ICON_TTS_STOP : ICON_TTS_SPEAK;
-      btn.setAttribute('aria-label', isThis ? 'Dừng đọc' : 'Đọc câu trả lời');
-      btn.title = isThis ? 'Dừng đọc' : 'Đọc câu trả lời';
+  function ensureTtsFab() {
+    let fab = document.getElementById('agy-tts-fab');
+    if (fab) return fab;
+    fab = document.createElement('button');
+    fab.id = 'agy-tts-fab';
+    fab.type = 'button';
+    fab.setAttribute('aria-label', 'Tạm dừng / Đọc tiếp');
+    fab.title = 'Chạm: Tạm dừng / Nghe tiếp · Giữ: Tắt hẳn';
+    let holdTimer = null;
+    let held = false;
+    const startHold = () => {
+      held = false;
+      clearTimeout(holdTimer);
+      holdTimer = setTimeout(() => {
+        held = true;
+        ttsStop();
+      }, 520);
+    };
+    const cancelHold = () => { clearTimeout(holdTimer); };
+    fab.addEventListener('pointerdown', startHold);
+    fab.addEventListener('pointerup', cancelHold);
+    fab.addEventListener('pointercancel', cancelHold);
+    fab.addEventListener('pointerleave', cancelHold);
+    fab.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (held) { held = false; return; }
+      ttsTogglePause();
     });
+    document.body.appendChild(fab);
+    return fab;
   }
 
-  window.__agyTtsState = function (isSpeaking, msgId) {
-    ttsSpeaking = Boolean(isSpeaking);
-    ttsActiveId = ttsSpeaking ? String(msgId || '') : '';
+  function updateTtsButtonsUi() {
+    document.querySelectorAll('.agy-tts-btn').forEach((btn) => {
+      const isActive = ttsState !== 'idle' && btn.dataset.ttsId === ttsActiveId;
+      const isPlaying = isActive && ttsState === 'playing';
+      const isPaused = isActive && ttsState === 'paused';
+      btn.classList.toggle('speaking', isPlaying);
+      btn.classList.toggle('paused', isPaused);
+      btn.innerHTML = isPlaying ? ICON_TTS_WAVES : ICON_TTS_IDLE;
+      btn.setAttribute('aria-label', isPlaying ? 'Dừng đọc' : (isPaused ? 'Đọc tiếp' : 'Đọc câu trả lời'));
+      btn.title = isPlaying ? 'Dừng đọc' : (isPaused ? 'Đọc tiếp' : 'Đọc câu trả lời');
+    });
+    const fab = ensureTtsFab();
+    if (ttsState === 'playing') {
+      fab.classList.add('visible');
+      fab.classList.remove('paused');
+      fab.innerHTML = ICON_FAB_PAUSE;
+      fab.setAttribute('aria-label', 'Tạm dừng đọc');
+    } else if (ttsState === 'paused') {
+      fab.classList.add('visible', 'paused');
+      fab.innerHTML = ICON_FAB_PLAY;
+      fab.setAttribute('aria-label', 'Đọc tiếp');
+    } else {
+      fab.classList.remove('visible', 'paused');
+    }
+  }
+
+  window.__agyTtsState = function (stateOrBool, msgId) {
+    if (typeof stateOrBool === 'boolean') {
+      ttsState = stateOrBool ? 'playing' : 'idle';
+    } else {
+      const s = String(stateOrBool || 'idle');
+      ttsState = (s === 'playing' || s === 'paused') ? s : 'idle';
+    }
+    ttsSpeaking = ttsState === 'playing';
+    ttsActiveId = ttsState === 'idle' ? '' : String(msgId || ttsActiveId || '');
     updateTtsButtonsUi();
   };
 
@@ -1337,7 +1439,34 @@
     if (window.speechSynthesis) {
       try { window.speechSynthesis.cancel(); } catch (_) {}
     }
-    window.__agyTtsState(false, '');
+    window.__agyTtsState('idle', '');
+  }
+
+  function ttsPause() {
+    const android = window.Android || window.AndroidBridge;
+    if (android && typeof android.ttsPause === 'function') {
+      try { android.ttsPause(); return; } catch (_) {}
+    }
+    if (window.speechSynthesis) {
+      try { window.speechSynthesis.pause(); } catch (_) {}
+    }
+    window.__agyTtsState('paused', ttsActiveId);
+  }
+
+  function ttsResume() {
+    const android = window.Android || window.AndroidBridge;
+    if (android && typeof android.ttsResume === 'function') {
+      try { android.ttsResume(); return; } catch (_) {}
+    }
+    if (window.speechSynthesis) {
+      try { window.speechSynthesis.resume(); } catch (_) {}
+    }
+    window.__agyTtsState('playing', ttsActiveId);
+  }
+
+  function ttsTogglePause() {
+    if (ttsState === 'playing') ttsPause();
+    else if (ttsState === 'paused') ttsResume();
   }
 
   function ttsSpeakText(text, msgId) {
@@ -1351,20 +1480,19 @@
         return;
       } catch (_) {}
     }
-    // Web Speech API fallback when running on older APK without native TtsManager
     if (window.speechSynthesis && typeof SpeechSynthesisUtterance === 'function') {
       try {
         window.speechSynthesis.cancel();
         const u = new SpeechSynthesisUtterance(clean);
         u.lang = 'vi-VN';
         u.rate = getTtsRate();
-        u.onstart = () => window.__agyTtsState(true, id);
-        u.onend = () => window.__agyTtsState(false, '');
-        u.onerror = () => window.__agyTtsState(false, '');
-        window.__agyTtsState(true, id);
+        u.onstart = () => window.__agyTtsState('playing', id);
+        u.onend = () => window.__agyTtsState('idle', '');
+        u.onerror = () => window.__agyTtsState('idle', '');
+        window.__agyTtsState('playing', id);
         window.speechSynthesis.speak(u);
       } catch (_) {
-        window.__agyTtsState(false, '');
+        window.__agyTtsState('idle', '');
       }
     }
   }
@@ -1372,9 +1500,7 @@
   function cleanTextForSpeech(rootEl) {
     if (!rootEl) return '';
     const clone = rootEl.cloneNode(true);
-    // Strip buttons, toolbars, SVGs, thought toggles
     clone.querySelectorAll('button, svg, style, script, nav, [role="tooltip"], .agy-tts-btn').forEach(n => n.remove());
-    // Replace lengthy code blocks with a brief spoken cue
     clone.querySelectorAll('pre').forEach((pre) => {
       const sp = document.createElement('span');
       sp.textContent = ' (có một đoạn mã). ';
@@ -1394,7 +1520,6 @@
   function findMessageContentForBar(bar) {
     let cur = bar.parentElement;
     for (let depth = 0; cur && cur !== document.body && depth < 7; depth++) {
-      // Look for prose/markdown container inside this message wrapper (not containing multiple action bars)
       const barsInside = cur.querySelectorAll('button[aria-label="Bad response"]').length;
       if (barsInside > 1) break;
       const prose = cur.querySelector('.prose, [class*="markdown"], [data-testid*="message"]');
@@ -1402,7 +1527,6 @@
         return prose;
       }
       if ((cur.innerText || '').trim().length > 20) {
-        // Check if parent has sibling text container
         const prev = cur.previousElementSibling;
         if (prev && (prev.innerText || '').trim().length > 15 && !prev.querySelector('button[aria-label="Bad response"]')) {
           return prev;
@@ -1427,14 +1551,18 @@
       btn.type = 'button';
       btn.className = 'agy-tts-btn';
       btn.dataset.ttsId = ttsId;
-      btn.innerHTML = ICON_TTS_SPEAK;
+      btn.innerHTML = ICON_TTS_IDLE;
       btn.setAttribute('aria-label', 'Đọc câu trả lời');
       btn.title = 'Đọc câu trả lời';
       btn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        if (ttsSpeaking && ttsActiveId === ttsId) {
+        if (ttsActiveId === ttsId && ttsState === 'playing') {
           ttsStop();
+          return;
+        }
+        if (ttsActiveId === ttsId && ttsState === 'paused') {
+          ttsResume();
           return;
         }
         const contentEl = findMessageContentForBar(bar);
@@ -1443,7 +1571,6 @@
       });
       badBtn.insertAdjacentElement('afterend', btn);
 
-      // Auto-TTS for newly completed AI response when Auto-TTS is ON
       if (!ttsSeenBars.has(bar)) {
         ttsSeenBars.add(bar);
         if (ttsBootReady && isAutoTtsEnabled() && i === badBtns.length - 1) {
