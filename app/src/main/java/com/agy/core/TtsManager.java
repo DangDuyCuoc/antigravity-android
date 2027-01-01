@@ -384,7 +384,7 @@ public final class TtsManager {
         });
     }
 
-    // --- Engine 1: Google Gemini 2.5 Flash TTS (Fast-first chunk + parallel prefetch) ---
+    // --- Engine 1: Google Gemini 2.5 Flash TTS (Single-shot for <=900 chars, balanced 2-thread prefetch for long) ---
 
     private boolean speakGeminiPipeline(final String text, final String voiceName, final int gen) {
         final String apiKey = readGeminiApiKey();
@@ -392,26 +392,30 @@ public final class TtsManager {
             Log.w(TAG, "No Gemini API key found in custom_models.json");
             return false;
         }
-        final List<String> chunks = splitChunksFastFirst(text, 150, 550);
+        final List<String> chunks = (text.length() <= 900)
+                ? java.util.Collections.singletonList(text)
+                : splitChunks(text, 380);
         if (chunks.isEmpty()) return false;
 
         final File cacheDir = new File(appContext.getCacheDir(), "agy_tts");
         if (!cacheDir.exists()) cacheDir.mkdirs();
 
-        ExecutorService prefetchPool = Executors.newSingleThreadExecutor();
+        ExecutorService prefetchPool = Executors.newFixedThreadPool(Math.min(2, chunks.size()));
         try {
-            java.util.concurrent.Future<File> nextFuture = prefetchPool.submit(new java.util.concurrent.Callable<File>() {
-                @Override
-                public File call() {
-                    return synthGeminiChunk(apiKey, chunks.get(0), voiceName, cacheDir, gen, 0);
-                }
-            });
+            List<java.util.concurrent.Future<File>> futures = new ArrayList<java.util.concurrent.Future<File>>();
+            for (int i = 0; i < chunks.size(); i++) {
+                final int idx = i;
+                futures.add(prefetchPool.submit(new java.util.concurrent.Callable<File>() {
+                    @Override
+                    public File call() {
+                        if (generation.get() != gen) return null;
+                        return synthGeminiChunk(apiKey, chunks.get(idx), voiceName, cacheDir, gen, idx);
+                    }
+                }));
+            }
 
             for (int i = 0; i < chunks.size(); i++) {
-                if (generation.get() != gen) {
-                    nextFuture.cancel(true);
-                    return true;
-                }
+                if (generation.get() != gen) return true;
                 while (paused && generation.get() == gen) {
                     try { Thread.sleep(150); } catch (InterruptedException ignored) { break; }
                 }
@@ -419,7 +423,7 @@ public final class TtsManager {
 
                 File curWav = null;
                 try {
-                    curWav = nextFuture.get();
+                    curWav = futures.get(i).get();
                 } catch (Exception e) {
                     Log.w(TAG, "Gemini prefetch wait err: " + e.getMessage());
                 }
@@ -429,18 +433,6 @@ public final class TtsManager {
                 }
                 if (curWav == null || !curWav.isFile()) {
                     return (i > 0);
-                }
-
-                // Prefetch chunk i+1 in parallel while chunk i is playing
-                final int nextIdx = i + 1;
-                if (nextIdx < chunks.size()) {
-                    nextFuture = prefetchPool.submit(new java.util.concurrent.Callable<File>() {
-                        @Override
-                        public File call() {
-                            if (generation.get() != gen) return null;
-                            return synthGeminiChunk(apiKey, chunks.get(nextIdx), voiceName, cacheDir, gen, nextIdx);
-                        }
-                    });
                 }
 
                 boolean played = playAudioFileSync(curWav, gen);
@@ -639,12 +631,14 @@ public final class TtsManager {
         b[off + 1] = (byte) ((v >>> 8) & 0xff);
     }
 
-    // --- Engine 2: Edge-TTS Neural Voices (Fast-first chunk + parallel prefetch) ---
+    // --- Engine 2: Edge-TTS Neural Voices (Single continuous MP3 up to 2500 chars -> zero gaps) ---
 
     private boolean speakEdgePipeline(final String text, final String voice, final int gen) {
         final File pyBin = new File(appContext.getFilesDir(), "usr/bin/python3");
         if (!pyBin.isFile()) return false;
-        final List<String> chunks = splitChunksFastFirst(text, 150, 500);
+        final List<String> chunks = (text.length() <= 2500)
+                ? java.util.Collections.singletonList(text)
+                : splitChunks(text, 2000);
         if (chunks.isEmpty()) return false;
 
         final File cacheDir = new File(appContext.getCacheDir(), "agy_tts");
@@ -769,10 +763,9 @@ public final class TtsManager {
         return null;
     }
 
-    // --- Engine 3: Offline Android TTS ---
+    // --- Engine 3: Offline Android TTS (synthesizeToFile -> MediaPlayer for exact millisecond Pause/Resume) ---
 
-    private boolean speakAndroid(String clean, String id, int startChunk) {
-        usingMediaPlayer = false;
+    private boolean speakAndroid(final String clean, final String id, int startChunk) {
         if (!ready) {
             pendingText = clean;
             pendingMsgId = id;
@@ -786,39 +779,106 @@ public final class TtsManager {
         return speakAndroidInternal(clean, id, startChunk);
     }
 
-    private boolean speakAndroidInternal(String text, String msgId, int startChunk) {
+    private boolean speakAndroidInternal(final String text, final String msgId, int startChunk) {
+        if (tts == null || text == null || text.trim().isEmpty()) return false;
+        final int gen = generation.get();
+        usingMediaPlayer = true;
+        activeMsgId = msgId;
+        speaking = true;
+        paused = false;
+        notifyWeb("playing", msgId);
+
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                List<String> chunks = (text.length() <= 3500)
+                        ? java.util.Collections.singletonList(text)
+                        : splitChunks(text, 3000);
+                File cacheDir = new File(appContext.getCacheDir(), "agy_tts");
+                if (!cacheDir.exists()) cacheDir.mkdirs();
+
+                for (int i = 0; i < chunks.size(); i++) {
+                    if (generation.get() != gen) return;
+                    while (paused && generation.get() == gen) {
+                        try { Thread.sleep(150); } catch (InterruptedException ignored) { break; }
+                    }
+                    if (generation.get() != gen) return;
+
+                    File outWav = new File(cacheDir, "android_" + gen + "_" + i + ".wav");
+                    if (outWav.exists()) outWav.delete();
+                    boolean synthOk = synthesizeAndroidToFileSync(chunks.get(i), outWav, gen);
+                    if (generation.get() != gen) {
+                        outWav.delete();
+                        return;
+                    }
+                    if (!synthOk || !outWav.isFile() || outWav.length() < 256) {
+                        outWav.delete();
+                        // Direct fallback if device TTS engine rejects synthesizeToFile
+                        usingMediaPlayer = false;
+                        tts.setSpeechRate(speechRate);
+                        tts.speak(chunks.get(i), TextToSpeech.QUEUE_FLUSH, null, "agy_fallback_" + gen);
+                        return;
+                    }
+                    playAudioFileSync(outWav, gen);
+                    outWav.delete();
+                }
+                if (generation.get() == gen) {
+                    speaking = false;
+                    paused = false;
+                    activeMsgId = "";
+                    notifyWeb("idle", "");
+                }
+            }
+        }, "AgyAndroidTtsWav").start();
+        return true;
+    }
+
+    private boolean synthesizeAndroidToFileSync(String chunk, File outWav, int gen) {
         if (tts == null) return false;
+        final Object synthLock = new Object();
+        final boolean[] done = new boolean[]{false};
+        final boolean[] ok = new boolean[]{false};
+        final String uttId = "agy_synth_" + gen + "_" + System.nanoTime();
         try {
-            tts.setSpeechRate(speechRate);
-            List<String> chunks;
-            if (text != null && !text.trim().isEmpty()) {
-                chunks = splitChunks(text, 220);
-                androidChunks = chunks;
-            } else {
-                chunks = androidChunks;
+            tts.setSpeechRate(1.0f);
+            tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                @Override
+                public void onStart(String utteranceId) {}
+
+                @Override
+                public void onDone(String utteranceId) {
+                    if (uttId.equals(utteranceId)) {
+                        synchronized (synthLock) {
+                            ok[0] = true;
+                            done[0] = true;
+                            synthLock.notifyAll();
+                        }
+                    }
+                }
+
+                @Override
+                public void onError(String utteranceId) {
+                    if (uttId.equals(utteranceId)) {
+                        synchronized (synthLock) {
+                            ok[0] = false;
+                            done[0] = true;
+                            synthLock.notifyAll();
+                        }
+                    }
+                }
+            });
+            Bundle params = new Bundle();
+            int res = tts.synthesizeToFile(chunk, params, outWav, uttId);
+            if (res != TextToSpeech.SUCCESS) return false;
+            long deadline = System.currentTimeMillis() + 15000;
+            synchronized (synthLock) {
+                while (!done[0] && generation.get() == gen && System.currentTimeMillis() < deadline) {
+                    synthLock.wait(200);
+                }
             }
-            if (chunks == null || chunks.isEmpty()) return false;
-            int from = Math.max(0, Math.min(startChunk, chunks.size() - 1));
-            androidChunkIndex = from;
-            activeMsgId = msgId;
-            speaking = true;
-            paused = false;
-            lastChunkIndex = chunks.size() - 1;
-            String batchPrefix = "agy_tts_" + System.currentTimeMillis() + "_";
-            for (int i = from; i < chunks.size(); i++) {
-                int mode = (i == from) ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD;
-                Bundle params = new Bundle();
-                params.putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, batchPrefix + i);
-                tts.speak(chunks.get(i), mode, params, batchPrefix + i);
-            }
-            notifyWeb("playing", msgId);
-            return true;
+            return ok[0];
         } catch (Exception e) {
-            Log.w(TAG, "Android TTS speak error: " + e.getMessage());
-            speaking = false;
-            paused = false;
-            activeMsgId = "";
-            notifyWeb("idle", "");
+            Log.w(TAG, "synthesizeToFile error: " + e.getMessage());
             return false;
         }
     }
