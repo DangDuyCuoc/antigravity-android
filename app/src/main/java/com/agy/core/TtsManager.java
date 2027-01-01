@@ -384,43 +384,73 @@ public final class TtsManager {
         });
     }
 
-    // --- Engine 1: Google Gemini 2.5 Flash TTS (Pure Java, zero subprocess overhead) ---
+    // --- Engine 1: Google Gemini 2.5 Flash TTS (Fast-first chunk + parallel prefetch) ---
 
-    private boolean speakGeminiPipeline(String text, String voiceName, int gen) {
-        String apiKey = readGeminiApiKey();
+    private boolean speakGeminiPipeline(final String text, final String voiceName, final int gen) {
+        final String apiKey = readGeminiApiKey();
         if (apiKey == null || apiKey.isEmpty()) {
             Log.w(TAG, "No Gemini API key found in custom_models.json");
             return false;
         }
-        List<String> chunks = splitChunks(text, 650);
+        final List<String> chunks = splitChunksFastFirst(text, 150, 550);
         if (chunks.isEmpty()) return false;
 
-        File cacheDir = new File(appContext.getCacheDir(), "agy_tts");
+        final File cacheDir = new File(appContext.getCacheDir(), "agy_tts");
         if (!cacheDir.exists()) cacheDir.mkdirs();
 
-        for (int i = 0; i < chunks.size(); i++) {
-            if (generation.get() != gen) return true;
-            while (paused && generation.get() == gen) {
-                try { Thread.sleep(150); } catch (InterruptedException ignored) { break; }
-            }
-            if (generation.get() != gen) return true;
+        ExecutorService prefetchPool = Executors.newSingleThreadExecutor();
+        try {
+            java.util.concurrent.Future<File> nextFuture = prefetchPool.submit(new java.util.concurrent.Callable<File>() {
+                @Override
+                public File call() {
+                    return synthGeminiChunk(apiKey, chunks.get(0), voiceName, cacheDir, gen, 0);
+                }
+            });
 
-            File outWav = new File(cacheDir, "gemini_" + gen + "_" + i + ".wav");
-            if (outWav.exists()) outWav.delete();
-            byte[] pcm = fetchGeminiTtsPcm(apiKey, chunks.get(i), voiceName);
-            if (generation.get() != gen) return true;
-            if (pcm == null || pcm.length < 512) {
-                return (i > 0);
+            for (int i = 0; i < chunks.size(); i++) {
+                if (generation.get() != gen) {
+                    nextFuture.cancel(true);
+                    return true;
+                }
+                while (paused && generation.get() == gen) {
+                    try { Thread.sleep(150); } catch (InterruptedException ignored) { break; }
+                }
+                if (generation.get() != gen) return true;
+
+                File curWav = null;
+                try {
+                    curWav = nextFuture.get();
+                } catch (Exception e) {
+                    Log.w(TAG, "Gemini prefetch wait err: " + e.getMessage());
+                }
+                if (generation.get() != gen) {
+                    if (curWav != null) curWav.delete();
+                    return true;
+                }
+                if (curWav == null || !curWav.isFile()) {
+                    return (i > 0);
+                }
+
+                // Prefetch chunk i+1 in parallel while chunk i is playing
+                final int nextIdx = i + 1;
+                if (nextIdx < chunks.size()) {
+                    nextFuture = prefetchPool.submit(new java.util.concurrent.Callable<File>() {
+                        @Override
+                        public File call() {
+                            if (generation.get() != gen) return null;
+                            return synthGeminiChunk(apiKey, chunks.get(nextIdx), voiceName, cacheDir, gen, nextIdx);
+                        }
+                    });
+                }
+
+                boolean played = playAudioFileSync(curWav, gen);
+                curWav.delete();
+                if (!played) {
+                    return (i > 0);
+                }
             }
-            if (!writePcmAsWav(pcm, 24000, 1, 16, outWav)) {
-                outWav.delete();
-                return (i > 0);
-            }
-            boolean played = playAudioFileSync(outWav, gen);
-            outWav.delete();
-            if (!played) {
-                return (i > 0);
-            }
+        } finally {
+            prefetchPool.shutdownNow();
         }
         if (generation.get() == gen) {
             speaking = false;
@@ -429,6 +459,19 @@ public final class TtsManager {
             notifyWeb("idle", "");
         }
         return true;
+    }
+
+    private File synthGeminiChunk(String apiKey, String chunkText, String voiceName, File cacheDir, int gen, int idx) {
+        if (generation.get() != gen) return null;
+        File outWav = new File(cacheDir, "gemini_" + gen + "_" + idx + ".wav");
+        if (outWav.exists()) outWav.delete();
+        byte[] pcm = fetchGeminiTtsPcm(apiKey, chunkText, voiceName);
+        if (generation.get() != gen || pcm == null || pcm.length < 512) return null;
+        if (!writePcmAsWav(pcm, 24000, 1, 16, outWav)) {
+            outWav.delete();
+            return null;
+        }
+        return outWav;
     }
 
     private byte[] fetchGeminiTtsPcm(String apiKey, String text, String voiceName) {
@@ -596,87 +639,65 @@ public final class TtsManager {
         b[off + 1] = (byte) ((v >>> 8) & 0xff);
     }
 
-    // --- Engine 2: Edge-TTS Neural Voices (Hoai My / Nam Minh) ---
+    // --- Engine 2: Edge-TTS Neural Voices (Fast-first chunk + parallel prefetch) ---
 
-    private boolean speakEdgePipeline(String text, String voice, int gen) {
-        File pyBin = new File(appContext.getFilesDir(), "usr/bin/python3");
+    private boolean speakEdgePipeline(final String text, final String voice, final int gen) {
+        final File pyBin = new File(appContext.getFilesDir(), "usr/bin/python3");
         if (!pyBin.isFile()) return false;
-        List<String> chunks = splitChunks(text, 550);
+        final List<String> chunks = splitChunksFastFirst(text, 150, 500);
         if (chunks.isEmpty()) return false;
 
-        File cacheDir = new File(appContext.getCacheDir(), "agy_tts");
+        final File cacheDir = new File(appContext.getCacheDir(), "agy_tts");
         if (!cacheDir.exists()) cacheDir.mkdirs();
 
-        String filesDir = appContext.getFilesDir().getAbsolutePath();
-        String usrDir = new File(appContext.getFilesDir(), "usr").getAbsolutePath();
-        String certPem = new File(appContext.getFilesDir(), "usr/etc/tls/cert.pem").getAbsolutePath();
-        String opensslCnf = new File(appContext.getFilesDir(), "usr/etc/tls/openssl.cnf").getAbsolutePath();
-
-        for (int i = 0; i < chunks.size(); i++) {
-            if (generation.get() != gen) return true;
-            while (paused && generation.get() == gen) {
-                try { Thread.sleep(150); } catch (InterruptedException ignored) { break; }
-            }
-            if (generation.get() != gen) return true;
-
-            File outMp3 = new File(cacheDir, "chunk_" + gen + "_" + i + ".mp3");
-            boolean synthesized = false;
-            for (int attempt = 0; attempt < 2 && !synthesized; attempt++) {
-                if (generation.get() != gen) return true;
-                if (outMp3.exists()) outMp3.delete();
-                try {
-                    String pyCode = "import asyncio,os,edge_tts\n"
-                            + "async def go():\n"
-                            + "    c=edge_tts.Communicate(os.environ['AGY_TTS_TEXT'],os.environ['AGY_TTS_VOICE'])\n"
-                            + "    await c.save(os.environ['AGY_TTS_OUT'])\n"
-                            + "asyncio.run(go())\n";
-                    ProcessBuilder pb = new ProcessBuilder(pyBin.getAbsolutePath(), "-c", pyCode);
-                    pb.environment().put("HOME", filesDir);
-                    pb.environment().put("PREFIX", usrDir);
-                    pb.environment().put("TMPDIR", cacheDir.getAbsolutePath());
-                    pb.environment().put("LANG", "C.UTF-8");
-                    pb.environment().put("LC_ALL", "C.UTF-8");
-                    pb.environment().put("LD_LIBRARY_PATH", new File(appContext.getFilesDir(), "usr/lib").getAbsolutePath());
-                    pb.environment().put("SSL_CERT_FILE", certPem);
-                    pb.environment().put("CURL_CA_BUNDLE", certPem);
-                    pb.environment().put("OPENSSL_CONF", opensslCnf);
-                    pb.environment().put("AGY_TTS_TEXT", chunks.get(i));
-                    pb.environment().put("AGY_TTS_VOICE", voice);
-                    pb.environment().put("AGY_TTS_OUT", outMp3.getAbsolutePath());
-                    pb.redirectErrorStream(true);
-                    Process p = pb.start();
-                    synchronized (mpLock) {
-                        if (generation.get() != gen) {
-                            p.destroyForcibly();
-                            return true;
-                        }
-                        activeEdgeProcess = p;
-                    }
-                    int rc = p.waitFor();
-                    synchronized (mpLock) {
-                        if (activeEdgeProcess == p) activeEdgeProcess = null;
-                    }
-                    if (generation.get() != gen) {
-                        outMp3.delete();
-                        return true;
-                    }
-                    if (rc == 0 && outMp3.isFile() && outMp3.length() >= 256) {
-                        synthesized = true;
-                    } else {
-                        outMp3.delete();
-                        if (attempt == 0) {
-                            try { Thread.sleep(300); } catch (InterruptedException ignored) {}
-                        }
-                    }
-                } catch (Exception e) {
-                    Log.w(TAG, "Edge-TTS synth error: " + e.getMessage());
-                    outMp3.delete();
+        ExecutorService prefetchPool = Executors.newSingleThreadExecutor();
+        try {
+            java.util.concurrent.Future<File> nextFuture = prefetchPool.submit(new java.util.concurrent.Callable<File>() {
+                @Override
+                public File call() {
+                    return synthEdgeChunk(pyBin, chunks.get(0), voice, cacheDir, gen, 0);
                 }
+            });
+
+            for (int i = 0; i < chunks.size(); i++) {
+                if (generation.get() != gen) {
+                    nextFuture.cancel(true);
+                    return true;
+                }
+                while (paused && generation.get() == gen) {
+                    try { Thread.sleep(150); } catch (InterruptedException ignored) { break; }
+                }
+                if (generation.get() != gen) return true;
+
+                File curMp3 = null;
+                try {
+                    curMp3 = nextFuture.get();
+                } catch (Exception e) {
+                    Log.w(TAG, "Edge prefetch wait err: " + e.getMessage());
+                }
+                if (generation.get() != gen) {
+                    if (curMp3 != null) curMp3.delete();
+                    return true;
+                }
+                if (curMp3 == null || !curMp3.isFile()) return (i > 0);
+
+                final int nextIdx = i + 1;
+                if (nextIdx < chunks.size()) {
+                    nextFuture = prefetchPool.submit(new java.util.concurrent.Callable<File>() {
+                        @Override
+                        public File call() {
+                            if (generation.get() != gen) return null;
+                            return synthEdgeChunk(pyBin, chunks.get(nextIdx), voice, cacheDir, gen, nextIdx);
+                        }
+                    });
+                }
+
+                boolean played = playAudioFileSync(curMp3, gen);
+                curMp3.delete();
+                if (!played) return (i > 0);
             }
-            if (!synthesized) return (i > 0);
-            boolean played = playAudioFileSync(outMp3, gen);
-            outMp3.delete();
-            if (!played) return (i > 0);
+        } finally {
+            prefetchPool.shutdownNow();
         }
         if (generation.get() == gen) {
             speaking = false;
@@ -685,6 +706,67 @@ public final class TtsManager {
             notifyWeb("idle", "");
         }
         return true;
+    }
+
+    private File synthEdgeChunk(File pyBin, String chunkText, String voice, File cacheDir, int gen, int idx) {
+        String filesDir = appContext.getFilesDir().getAbsolutePath();
+        String usrDir = new File(appContext.getFilesDir(), "usr").getAbsolutePath();
+        String certPem = new File(appContext.getFilesDir(), "usr/etc/tls/cert.pem").getAbsolutePath();
+        String opensslCnf = new File(appContext.getFilesDir(), "usr/etc/tls/openssl.cnf").getAbsolutePath();
+        File outMp3 = new File(cacheDir, "chunk_" + gen + "_" + idx + ".mp3");
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            if (generation.get() != gen) return null;
+            if (outMp3.exists()) outMp3.delete();
+            try {
+                String pyCode = "import asyncio,os,edge_tts\n"
+                        + "async def go():\n"
+                        + "    c=edge_tts.Communicate(os.environ['AGY_TTS_TEXT'],os.environ['AGY_TTS_VOICE'])\n"
+                        + "    await c.save(os.environ['AGY_TTS_OUT'])\n"
+                        + "asyncio.run(go())\n";
+                ProcessBuilder pb = new ProcessBuilder(pyBin.getAbsolutePath(), "-c", pyCode);
+                pb.environment().put("HOME", filesDir);
+                pb.environment().put("PREFIX", usrDir);
+                pb.environment().put("TMPDIR", cacheDir.getAbsolutePath());
+                pb.environment().put("LANG", "C.UTF-8");
+                pb.environment().put("LC_ALL", "C.UTF-8");
+                pb.environment().put("LD_LIBRARY_PATH", new File(appContext.getFilesDir(), "usr/lib").getAbsolutePath());
+                pb.environment().put("SSL_CERT_FILE", certPem);
+                pb.environment().put("CURL_CA_BUNDLE", certPem);
+                pb.environment().put("OPENSSL_CONF", opensslCnf);
+                pb.environment().put("AGY_TTS_TEXT", chunkText);
+                pb.environment().put("AGY_TTS_VOICE", voice);
+                pb.environment().put("AGY_TTS_OUT", outMp3.getAbsolutePath());
+                pb.redirectErrorStream(true);
+                Process p = pb.start();
+                synchronized (mpLock) {
+                    if (generation.get() != gen) {
+                        p.destroyForcibly();
+                        return null;
+                    }
+                    activeEdgeProcess = p;
+                }
+                int rc = p.waitFor();
+                synchronized (mpLock) {
+                    if (activeEdgeProcess == p) activeEdgeProcess = null;
+                }
+                if (generation.get() != gen) {
+                    outMp3.delete();
+                    return null;
+                }
+                if (rc == 0 && outMp3.isFile() && outMp3.length() >= 256) {
+                    return outMp3;
+                }
+                outMp3.delete();
+                if (attempt == 0) {
+                    try { Thread.sleep(250); } catch (InterruptedException ignored) {}
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "Edge-TTS synth error: " + e.getMessage());
+                outMp3.delete();
+            }
+        }
+        return null;
     }
 
     // --- Engine 3: Offline Android TTS ---
@@ -708,11 +790,14 @@ public final class TtsManager {
         if (tts == null) return false;
         try {
             tts.setSpeechRate(speechRate);
-            List<String> chunks = (startChunk == 0 || androidChunks.isEmpty())
-                    ? splitChunks(text, MAX_CHUNK_LEN)
-                    : androidChunks;
-            if (chunks.isEmpty()) return false;
-            androidChunks = chunks;
+            List<String> chunks;
+            if (text != null && !text.trim().isEmpty()) {
+                chunks = splitChunks(text, 220);
+                androidChunks = chunks;
+            } else {
+                chunks = androidChunks;
+            }
+            if (chunks == null || chunks.isEmpty()) return false;
             int from = Math.max(0, Math.min(startChunk, chunks.size() - 1));
             androidChunkIndex = from;
             activeMsgId = msgId;
@@ -839,36 +924,44 @@ public final class TtsManager {
         }
     }
 
-    private static List<String> splitChunks(String text, int maxLen) {
+    private static List<String> splitChunksFastFirst(String text, int firstMaxLen, int restMaxLen) {
         List<String> out = new ArrayList<String>();
         String normalized = text.replace("\r\n", "\n").replaceAll("[ \\t]+", " ").trim();
-        if (normalized.length() <= maxLen) {
-            if (!normalized.isEmpty()) out.add(normalized);
+        if (normalized.isEmpty()) return out;
+        if (normalized.length() <= firstMaxLen) {
+            out.add(normalized);
             return out;
         }
         int start = 0;
         int len = normalized.length();
+        boolean first = true;
         while (start < len) {
+            int maxLen = first ? firstMaxLen : restMaxLen;
             int end = Math.min(len, start + maxLen);
             if (end < len) {
-                int cut = findBreak(normalized, start, end);
+                int cut = findBreak(normalized, start, end, first ? 40 : 120);
                 if (cut > start) end = cut;
             }
             String part = normalized.substring(start, end).trim();
             if (!part.isEmpty()) out.add(part);
             start = end;
+            first = false;
         }
         return out;
     }
 
-    private static int findBreak(String s, int start, int end) {
-        for (int i = end - 1; i > start + 120; i--) {
+    private static List<String> splitChunks(String text, int maxLen) {
+        return splitChunksFastFirst(text, maxLen, maxLen);
+    }
+
+    private static int findBreak(String s, int start, int end, int minAhead) {
+        for (int i = end - 1; i > start + minAhead; i--) {
             char c = s.charAt(i);
             if (c == '\n' || c == '.' || c == '!' || c == '?' || c == ';') {
                 return i + 1;
             }
         }
-        for (int i = end - 1; i > start + 120; i--) {
+        for (int i = end - 1; i > start + minAhead; i--) {
             if (s.charAt(i) == ' ' || s.charAt(i) == ',') {
                 return i + 1;
             }
