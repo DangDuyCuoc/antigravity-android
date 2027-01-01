@@ -183,8 +183,8 @@
       html.light .agy-model-note.agy-note-backup { color: #ea580c; }
       html.light .agy-model-note.agy-note-fast { color: #0d9488; }
       .agy-tts-btn {
-        width: 28px;
-        height: 28px;
+        width: 30px;
+        height: 30px;
         border-radius: 50%;
         border: none;
         background: transparent;
@@ -1101,8 +1101,10 @@
     const curVoice = getTtsVoice();
     const rateChoices = [0.9, 1.05, 1.25, 1.5];
     const voiceChoices = [
-      { id: 'vi-VN-HoaiMyNeural', label: 'Hoài My (Nữ)' },
-      { id: 'vi-VN-NamMinhNeural', label: 'Nam Minh (Nam)' },
+      { id: 'gemini:Aoede', label: 'Gemini Nữ (Aoede)' },
+      { id: 'gemini:Puck', label: 'Gemini Nam (Puck)' },
+      { id: 'vi-VN-HoaiMyNeural', label: 'Hoài My (Edge)' },
+      { id: 'vi-VN-NamMinhNeural', label: 'Nam Minh (Edge)' },
       { id: 'android', label: 'Android (Offline)' },
     ];
 
@@ -1120,7 +1122,7 @@
         <div class="agy-cm-row" style="flex-direction:column;align-items:stretch;gap:8px">
           <div class="agy-cm-info">
             <div class="agy-cm-name">Giọng đọc</div>
-            <div class="agy-cm-sub">Hoài My / Nam Minh giọng người thật (tự chuyển Android khi mất mạng)</div>
+            <div class="agy-cm-sub">Gemini truyền cảm như người thật (tự dự phòng Hoài My → Android)</div>
           </div>
           <div class="agy-tts-rates" id="agy-tts-voices">
             ${voiceChoices.map(v => `<button type="button" class="agy-tts-rate${curVoice === v.id ? ' active' : ''}" data-voice="${v.id}">${v.label}</button>`).join('')}
@@ -1310,12 +1312,12 @@
   const TTS_AUTO_KEY = 'agy_tts_auto_v1';
   const TTS_RATE_KEY = 'agy_tts_rate_v1';
   const TTS_VOICE_KEY = 'agy_tts_voice_v1';
-  // Idle/paused: clean speaker icon only (no waves)
-  const ICON_TTS_IDLE = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/></svg>';
-  // Playing: speaker + 3 animated pulsing soundwave bars
-  const ICON_TTS_WAVES = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="10 5 5 9 2 9 2 15 5 15 10 19 10 5"/><line class="agy-w1" x1="14" y1="9" x2="14" y2="15"/><line class="agy-w2" x1="17.5" y1="6.5" x2="17.5" y2="17.5"/><line class="agy-w3" x1="21" y1="9.5" x2="21" y2="14.5"/></svg>';
-  const ICON_FAB_PAUSE = '<svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>';
-  const ICON_FAB_PLAY = '<svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" style="margin-left:2px"><polygon points="6 4 20 12 6 20 6 4"/></svg>';
+  // Idle/paused: clean 18px speaker icon matching adjacent Copy/Like/Dislike icons
+  const ICON_TTS_IDLE = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 5 7.5 9.5 3 9.5 3 14.5 7.5 14.5 13 19 13 5"/></svg>';
+  // Playing: 18px speaker + 3 animated pulsing soundwave bars
+  const ICON_TTS_WAVES = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9.5 2 9.5 2 14.5 6 14.5 11 19 11 5"/><line class="agy-w1" x1="15" y1="9" x2="15" y2="15"/><line class="agy-w2" x1="18.5" y1="6.5" x2="18.5" y2="17.5"/><line class="agy-w3" x1="22" y1="9.5" x2="22" y2="14.5"/></svg>';
+  const ICON_FAB_PAUSE = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>';
+  const ICON_FAB_PLAY = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" style="margin-left:2px"><polygon points="6 4 20 12 6 20 6 4"/></svg>';
 
   let ttsState = 'idle'; // 'idle' | 'playing' | 'paused'
   let ttsSpeaking = false;
@@ -1335,10 +1337,10 @@
     if (android && typeof android.ttsGetVoice === 'function') {
       try { const v = String(android.ttsGetVoice() || '').trim(); if (v) return v; } catch (_) {}
     }
-    try { return localStorage.getItem(TTS_VOICE_KEY) || 'vi-VN-HoaiMyNeural'; } catch (_) { return 'vi-VN-HoaiMyNeural'; }
+    try { return localStorage.getItem(TTS_VOICE_KEY) || 'gemini:Aoede'; } catch (_) { return 'gemini:Aoede'; }
   }
   function setTtsVoice(voice) {
-    const v = String(voice || 'vi-VN-HoaiMyNeural').trim();
+    const v = String(voice || 'gemini:Aoede').trim();
     try { localStorage.setItem(TTS_VOICE_KEY, v); } catch (_) {}
     const android = window.Android || window.AndroidBridge;
     if (android && typeof android.ttsSetVoice === 'function') {

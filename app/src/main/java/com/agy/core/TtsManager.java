@@ -7,24 +7,43 @@ import android.media.MediaPlayer;
 import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
+import android.util.Base64;
 import android.util.Log;
 
 import com.agy.ui.MainActivity;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import javax.crypto.Cipher;
+import javax.crypto.spec.GCMParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
+
 /**
- * Dual-Engine Vietnamese Text-to-Speech manager for Antigravity.
+ * Multi-Engine Vietnamese Text-to-Speech manager for Antigravity.
  * Supports:
- *  - Edge-TTS neural voices: vi-VN-HoaiMyNeural (Hoai My), vi-VN-NamMinhNeural (Nam Minh)
- *    with true MediaPlayer pause/resume and automatic fallback to offline Android TTS.
+ *  - Google Gemini 2.5 Flash TTS ("gemini:Aoede", "gemini:Puck") — ultra-natural expressive voice
+ *    using the user's configured Gemini API key (AES-GCM decrypted from custom_models.json),
+ *    written as 24kHz 16-bit PCM WAV and played via MediaPlayer.
+ *  - Edge-TTS neural voices ("vi-VN-HoaiMyNeural", "vi-VN-NamMinhNeural") via MediaPlayer.
  *  - Native Android offline TextToSpeech ("android") with chunk-level pause/resume.
+ * All public control methods are non-blocking so WebView JS calls can never hang.
  */
 public final class TtsManager {
 
@@ -32,6 +51,8 @@ public final class TtsManager {
     private static final String PREFS = "agy_tts_prefs";
     private static final String KEY_RATE = "speech_rate";
     private static final String KEY_VOICE = "voice_id";
+    public static final String VOICE_GEMINI_AOEDE = "gemini:Aoede";
+    public static final String VOICE_GEMINI_PUCK = "gemini:Puck";
     public static final String VOICE_HOAIMY = "vi-VN-HoaiMyNeural";
     public static final String VOICE_NAMMINH = "vi-VN-NamMinhNeural";
     public static final String VOICE_ANDROID = "android";
@@ -39,6 +60,9 @@ public final class TtsManager {
 
     private final Context appContext;
     private final AtomicInteger generation = new AtomicInteger(0);
+    private final ExecutorService cmdExecutor = Executors.newSingleThreadExecutor();
+    private final Object mpLock = new Object();
+
     private TextToSpeech tts;
     private MediaPlayer mediaPlayer;
     private Process activeEdgeProcess;
@@ -46,14 +70,13 @@ public final class TtsManager {
     private volatile boolean initializing = false;
     private volatile boolean speaking = false;
     private volatile boolean paused = false;
-    private volatile boolean usingEdge = false;
+    private volatile boolean usingMediaPlayer = false;
     private volatile String activeMsgId = "";
     private volatile String pendingText = null;
     private volatile String pendingMsgId = null;
     private volatile float speechRate = 1.05f;
-    private volatile String voiceId = VOICE_HOAIMY;
+    private volatile String voiceId = VOICE_GEMINI_AOEDE;
 
-    // Android TTS chunk state for chunk-level pause/resume
     private List<String> androidChunks = new ArrayList<String>();
     private int androidChunkIndex = 0;
     private int lastChunkIndex = 0;
@@ -71,34 +94,37 @@ public final class TtsManager {
         this.appContext = context.getApplicationContext();
         SharedPreferences sp = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         this.speechRate = sp.getFloat(KEY_RATE, 1.05f);
-        this.voiceId = sp.getString(KEY_VOICE, VOICE_HOAIMY);
+        this.voiceId = sp.getString(KEY_VOICE, VOICE_GEMINI_AOEDE);
     }
 
-    private synchronized void ensureInit() {
+    private void ensureInit() {
         if (ready || initializing) return;
         initializing = true;
         try {
             tts = new TextToSpeech(appContext, new TextToSpeech.OnInitListener() {
                 @Override
                 public void onInit(int status) {
-                    synchronized (TtsManager.this) {
-                        initializing = false;
-                        if (status == TextToSpeech.SUCCESS && tts != null) {
-                            configureVoice();
-                            attachListener();
-                            ready = true;
-                            if (pendingText != null) {
-                                String t = pendingText;
-                                String m = pendingMsgId;
-                                pendingText = null;
-                                pendingMsgId = null;
-                                speakAndroidInternal(t, m, 0);
-                            }
-                        } else {
-                            Log.w(TAG, "TextToSpeech init failed: status=" + status);
-                            ready = false;
-                            notifyWeb("idle", "");
+                    initializing = false;
+                    if (status == TextToSpeech.SUCCESS && tts != null) {
+                        configureVoice();
+                        attachListener();
+                        ready = true;
+                        final String t = pendingText;
+                        final String m = pendingMsgId;
+                        pendingText = null;
+                        pendingMsgId = null;
+                        if (t != null) {
+                            cmdExecutor.execute(new Runnable() {
+                                @Override
+                                public void run() {
+                                    speakAndroidInternal(t, m, 0);
+                                }
+                            });
                         }
+                    } else {
+                        Log.w(TAG, "TextToSpeech init failed: status=" + status);
+                        ready = false;
+                        notifyWeb("idle", "");
                     }
                 }
             });
@@ -167,40 +193,504 @@ public final class TtsManager {
         });
     }
 
-    public synchronized boolean speak(String text, String msgId) {
+    // --- Public non-blocking API (safe to call from WebView @JavascriptInterface) ---
+
+    public boolean speak(final String text, final String msgId) {
         if (text == null || text.trim().isEmpty()) {
             stop();
             return false;
         }
-        stopPlaybackOnly();
-        final int gen = generation.incrementAndGet();
         final String clean = text.trim();
         final String id = msgId != null ? msgId : "";
+        final int gen = generation.incrementAndGet();
         final String chosenVoice = this.voiceId;
         this.paused = false;
+        this.speaking = true;
+        this.activeMsgId = id;
+        notifyWeb("playing", id);
 
-        if (!VOICE_ANDROID.equals(chosenVoice)) {
-            usingEdge = true;
-            activeMsgId = id;
-            speaking = true;
-            notifyWeb("playing", id);
-            new Thread(new Runnable() {
-                @Override
-                public void run() {
-                    boolean ok = speakEdgePipeline(clean, id, chosenVoice, gen);
-                    if (!ok && generation.get() == gen) {
-                        Log.w(TAG, "Edge-TTS failed; falling back to offline Android TTS");
-                        speakAndroid(clean, id, 0);
-                    }
+        cmdExecutor.execute(new Runnable() {
+            @Override
+            public void run() {
+                stopPlaybackOnly();
+                if (generation.get() != gen) return;
+                if (VOICE_ANDROID.equals(chosenVoice)) {
+                    speakAndroid(clean, id, 0);
+                    return;
                 }
-            }, "AgyEdgeTts").start();
-            return true;
-        }
-        return speakAndroid(clean, id, 0);
+                usingMediaPlayer = true;
+                new Thread(new Runnable() {
+                    @Override
+                    public void run() {
+                        boolean ok = false;
+                        if (chosenVoice.startsWith("gemini:")) {
+                            String gVoice = chosenVoice.substring("gemini:".length());
+                            ok = speakGeminiPipeline(clean, gVoice, gen);
+                            if (!ok && generation.get() == gen) {
+                                Log.w(TAG, "Gemini TTS unavailable; falling back to Edge Hoai My");
+                                ok = speakEdgePipeline(clean, VOICE_HOAIMY, gen);
+                            }
+                        } else {
+                            ok = speakEdgePipeline(clean, chosenVoice, gen);
+                        }
+                        if (!ok && generation.get() == gen) {
+                            Log.w(TAG, "Online TTS failed; falling back to offline Android TTS");
+                            speakAndroid(clean, id, 0);
+                        }
+                    }
+                }, "AgyTtsWorker").start();
+            }
+        });
+        return true;
     }
 
-    private synchronized boolean speakAndroid(String clean, String id, int startChunk) {
-        usingEdge = false;
+    public void pause() {
+        if (!speaking || paused) return;
+        paused = true;
+        notifyWeb("paused", activeMsgId);
+        cmdExecutor.execute(new Runnable() {
+            @Override
+            public void run() {
+                if (!paused) return;
+                if (usingMediaPlayer) {
+                    synchronized (mpLock) {
+                        if (mediaPlayer != null) {
+                            try {
+                                if (mediaPlayer.isPlaying()) {
+                                    mediaPlayer.pause();
+                                }
+                            } catch (Exception e) {
+                                Log.w(TAG, "MediaPlayer pause err: " + e.getMessage());
+                            }
+                        }
+                    }
+                } else {
+                    if (tts != null) {
+                        try { tts.stop(); } catch (Exception ignored) {}
+                    }
+                }
+            }
+        });
+    }
+
+    public void resume() {
+        if (!speaking || !paused) return;
+        paused = false;
+        notifyWeb("playing", activeMsgId);
+        cmdExecutor.execute(new Runnable() {
+            @Override
+            public void run() {
+                if (paused || !speaking) return;
+                if (usingMediaPlayer) {
+                    synchronized (mpLock) {
+                        if (mediaPlayer != null) {
+                            try {
+                                mediaPlayer.start();
+                            } catch (Exception e) {
+                                Log.w(TAG, "MediaPlayer resume err: " + e.getMessage());
+                            }
+                        }
+                    }
+                } else {
+                    if (!androidChunks.isEmpty()) {
+                        speakAndroidInternal("", activeMsgId, androidChunkIndex);
+                    } else {
+                        speaking = false;
+                        activeMsgId = "";
+                        notifyWeb("idle", "");
+                    }
+                }
+            }
+        });
+    }
+
+    public void togglePause() {
+        if (!speaking) return;
+        if (paused) {
+            resume();
+        } else {
+            pause();
+        }
+    }
+
+    public void stop() {
+        generation.incrementAndGet();
+        speaking = false;
+        paused = false;
+        activeMsgId = "";
+        notifyWeb("idle", "");
+        cmdExecutor.execute(new Runnable() {
+            @Override
+            public void run() {
+                stopPlaybackOnly();
+            }
+        });
+    }
+
+    public boolean isSpeaking() {
+        return speaking && !paused;
+    }
+
+    public boolean isPaused() {
+        return speaking && paused;
+    }
+
+    public void setRate(float rate) {
+        final float clamped = Math.max(0.75f, Math.min(2.0f, rate));
+        this.speechRate = clamped;
+        appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putFloat(KEY_RATE, clamped).apply();
+        cmdExecutor.execute(new Runnable() {
+            @Override
+            public void run() {
+                if (tts != null && ready) {
+                    try { tts.setSpeechRate(clamped); } catch (Exception ignored) {}
+                }
+            }
+        });
+    }
+
+    public float getRate() {
+        return speechRate;
+    }
+
+    public void setVoice(String voice) {
+        String v = (voice != null && !voice.trim().isEmpty()) ? voice.trim() : VOICE_GEMINI_AOEDE;
+        this.voiceId = v;
+        appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putString(KEY_VOICE, v).apply();
+    }
+
+    public String getVoice() {
+        return voiceId;
+    }
+
+    public void shutdown() {
+        generation.incrementAndGet();
+        speaking = false;
+        paused = false;
+        activeMsgId = "";
+        cmdExecutor.execute(new Runnable() {
+            @Override
+            public void run() {
+                stopPlaybackOnly();
+                ready = false;
+                initializing = false;
+                if (tts != null) {
+                    try { tts.shutdown(); } catch (Exception ignored) {}
+                    tts = null;
+                }
+            }
+        });
+    }
+
+    // --- Engine 1: Google Gemini 2.5 Flash TTS (Pure Java, zero subprocess overhead) ---
+
+    private boolean speakGeminiPipeline(String text, String voiceName, int gen) {
+        String apiKey = readGeminiApiKey();
+        if (apiKey == null || apiKey.isEmpty()) {
+            Log.w(TAG, "No Gemini API key found in custom_models.json");
+            return false;
+        }
+        List<String> chunks = splitChunks(text, 650);
+        if (chunks.isEmpty()) return false;
+
+        File cacheDir = new File(appContext.getCacheDir(), "agy_tts");
+        if (!cacheDir.exists()) cacheDir.mkdirs();
+
+        for (int i = 0; i < chunks.size(); i++) {
+            if (generation.get() != gen) return true;
+            while (paused && generation.get() == gen) {
+                try { Thread.sleep(150); } catch (InterruptedException ignored) { break; }
+            }
+            if (generation.get() != gen) return true;
+
+            File outWav = new File(cacheDir, "gemini_" + gen + "_" + i + ".wav");
+            if (outWav.exists()) outWav.delete();
+            byte[] pcm = fetchGeminiTtsPcm(apiKey, chunks.get(i), voiceName);
+            if (generation.get() != gen) return true;
+            if (pcm == null || pcm.length < 512) {
+                return (i > 0);
+            }
+            if (!writePcmAsWav(pcm, 24000, 1, 16, outWav)) {
+                outWav.delete();
+                return (i > 0);
+            }
+            boolean played = playAudioFileSync(outWav, gen);
+            outWav.delete();
+            if (!played) {
+                return (i > 0);
+            }
+        }
+        if (generation.get() == gen) {
+            speaking = false;
+            paused = false;
+            activeMsgId = "";
+            notifyWeb("idle", "");
+        }
+        return true;
+    }
+
+    private byte[] fetchGeminiTtsPcm(String apiKey, String text, String voiceName) {
+        HttpURLConnection conn = null;
+        try {
+            URL url = new URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=" + apiKey);
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setRequestMethod("POST");
+            conn.setConnectTimeout(10000);
+            conn.setReadTimeout(25000);
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Content-Type", "application/json");
+
+            JSONObject part = new JSONObject();
+            part.put("text", text);
+            JSONObject content = new JSONObject();
+            content.put("parts", new JSONArray().put(part));
+
+            JSONObject prebuilt = new JSONObject();
+            prebuilt.put("voiceName", voiceName);
+            JSONObject voiceCfg = new JSONObject();
+            voiceCfg.put("prebuiltVoiceConfig", prebuilt);
+            JSONObject speechCfg = new JSONObject();
+            speechCfg.put("voiceConfig", voiceCfg);
+
+            JSONObject genCfg = new JSONObject();
+            genCfg.put("responseModalities", new JSONArray().put("AUDIO"));
+            genCfg.put("speechConfig", speechCfg);
+
+            JSONObject body = new JSONObject();
+            body.put("contents", new JSONArray().put(content));
+            body.put("generationConfig", genCfg);
+
+            byte[] payload = body.toString().getBytes(StandardCharsets.UTF_8);
+            conn.setFixedLengthStreamingMode(payload.length);
+            try (OutputStream os = conn.getOutputStream()) {
+                os.write(payload);
+            }
+            int code = conn.getResponseCode();
+            if (code < 200 || code >= 300) {
+                Log.w(TAG, "Gemini TTS HTTP " + code);
+                return null;
+            }
+            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            try (InputStream is = conn.getInputStream()) {
+                byte[] buf = new byte[16384];
+                int n;
+                while ((n = is.read(buf)) > 0) baos.write(buf, 0, n);
+            }
+            JSONObject resp = new JSONObject(baos.toString("UTF-8"));
+            JSONArray cands = resp.optJSONArray("candidates");
+            if (cands == null || cands.length() == 0) return null;
+            JSONObject cand0 = cands.getJSONObject(0);
+            JSONArray parts = cand0.getJSONObject("content").getJSONArray("parts");
+            for (int i = 0; i < parts.length(); i++) {
+                JSONObject inline = parts.getJSONObject(i).optJSONObject("inlineData");
+                if (inline != null && inline.has("data")) {
+                    return Base64.decode(inline.getString("data"), Base64.DEFAULT);
+                }
+            }
+            return null;
+        } catch (Exception e) {
+            Log.w(TAG, "Gemini TTS fetch error: " + e.getMessage());
+            return null;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    private String readGeminiApiKey() {
+        try {
+            File dir = new File(appContext.getFilesDir(), ".gemini/antigravity");
+            File modelsFile = new File(dir, "custom_models.json");
+            File keyFile = new File(dir, ".model-credentials-key");
+            if (!modelsFile.isFile()) return null;
+            byte[] jsonBytes = readFileBytes(modelsFile);
+            if (jsonBytes == null) return null;
+            JSONObject root = new JSONObject(new String(jsonBytes, StandardCharsets.UTF_8));
+            JSONArray models = root.optJSONArray("models");
+            if (models == null) return null;
+            for (int i = 0; i < models.length(); i++) {
+                JSONObject m = models.getJSONObject(i);
+                if (!"google".equals(m.optString("provider", ""))) continue;
+                String ak = m.optString("apiKey", "").trim();
+                if (ak.isEmpty()) continue;
+                if (!ak.startsWith("local-gcm:")) {
+                    return ak;
+                }
+                if (!keyFile.isFile()) continue;
+                byte[] aesKey = readFileBytes(keyFile);
+                if (aesKey == null || aesKey.length != 32) continue;
+                byte[] raw = Base64.decode(ak.substring("local-gcm:".length()), Base64.DEFAULT);
+                if (raw.length <= 28) continue;
+                byte[] iv = new byte[12];
+                byte[] tag = new byte[16];
+                byte[] enc = new byte[raw.length - 28];
+                System.arraycopy(raw, 0, iv, 0, 12);
+                System.arraycopy(raw, 12, tag, 0, 16);
+                System.arraycopy(raw, 28, enc, 0, enc.length);
+                byte[] combined = new byte[enc.length + 16];
+                System.arraycopy(enc, 0, combined, 0, enc.length);
+                System.arraycopy(tag, 0, combined, enc.length, 16);
+                Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+                cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(aesKey, "AES"), new GCMParameterSpec(128, iv));
+                byte[] plain = cipher.doFinal(combined);
+                String decoded = new String(plain, StandardCharsets.UTF_8).trim();
+                if (!decoded.isEmpty()) return decoded;
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "readGeminiApiKey error: " + e.getMessage());
+        }
+        return null;
+    }
+
+    private static byte[] readFileBytes(File f) {
+        try (FileInputStream fis = new FileInputStream(f)) {
+            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = fis.read(buf)) > 0) baos.write(buf, 0, n);
+            return baos.toByteArray();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static boolean writePcmAsWav(byte[] pcm, int sampleRate, int channels, int bitsPerSample, File outFile) {
+        try (FileOutputStream fos = new FileOutputStream(outFile)) {
+            int byteRate = sampleRate * channels * bitsPerSample / 8;
+            int blockAlign = channels * bitsPerSample / 8;
+            int dataLen = pcm.length;
+            int chunkSize = 36 + dataLen;
+            byte[] h = new byte[44];
+            h[0]='R'; h[1]='I'; h[2]='F'; h[3]='F';
+            writeLeInt(h, 4, chunkSize);
+            h[8]='W'; h[9]='A'; h[10]='V'; h[11]='E';
+            h[12]='f'; h[13]='m'; h[14]='t'; h[15]=' ';
+            writeLeInt(h, 16, 16);
+            writeLeShort(h, 20, 1);
+            writeLeShort(h, 22, channels);
+            writeLeInt(h, 24, sampleRate);
+            writeLeInt(h, 28, byteRate);
+            writeLeShort(h, 32, blockAlign);
+            writeLeShort(h, 34, bitsPerSample);
+            h[36]='d'; h[37]='a'; h[38]='t'; h[39]='a';
+            writeLeInt(h, 40, dataLen);
+            fos.write(h);
+            fos.write(pcm);
+            return true;
+        } catch (Exception e) {
+            Log.w(TAG, "writePcmAsWav error: " + e.getMessage());
+            return false;
+        }
+    }
+
+    private static void writeLeInt(byte[] b, int off, int v) {
+        b[off]     = (byte) (v & 0xff);
+        b[off + 1] = (byte) ((v >>> 8) & 0xff);
+        b[off + 2] = (byte) ((v >>> 16) & 0xff);
+        b[off + 3] = (byte) ((v >>> 24) & 0xff);
+    }
+
+    private static void writeLeShort(byte[] b, int off, int v) {
+        b[off]     = (byte) (v & 0xff);
+        b[off + 1] = (byte) ((v >>> 8) & 0xff);
+    }
+
+    // --- Engine 2: Edge-TTS Neural Voices (Hoai My / Nam Minh) ---
+
+    private boolean speakEdgePipeline(String text, String voice, int gen) {
+        File pyBin = new File(appContext.getFilesDir(), "usr/bin/python3");
+        if (!pyBin.isFile()) return false;
+        List<String> chunks = splitChunks(text, 550);
+        if (chunks.isEmpty()) return false;
+
+        File cacheDir = new File(appContext.getCacheDir(), "agy_tts");
+        if (!cacheDir.exists()) cacheDir.mkdirs();
+
+        String filesDir = appContext.getFilesDir().getAbsolutePath();
+        String usrDir = new File(appContext.getFilesDir(), "usr").getAbsolutePath();
+        String certPem = new File(appContext.getFilesDir(), "usr/etc/tls/cert.pem").getAbsolutePath();
+        String opensslCnf = new File(appContext.getFilesDir(), "usr/etc/tls/openssl.cnf").getAbsolutePath();
+
+        for (int i = 0; i < chunks.size(); i++) {
+            if (generation.get() != gen) return true;
+            while (paused && generation.get() == gen) {
+                try { Thread.sleep(150); } catch (InterruptedException ignored) { break; }
+            }
+            if (generation.get() != gen) return true;
+
+            File outMp3 = new File(cacheDir, "chunk_" + gen + "_" + i + ".mp3");
+            boolean synthesized = false;
+            for (int attempt = 0; attempt < 2 && !synthesized; attempt++) {
+                if (generation.get() != gen) return true;
+                if (outMp3.exists()) outMp3.delete();
+                try {
+                    String pyCode = "import asyncio,os,edge_tts\n"
+                            + "async def go():\n"
+                            + "    c=edge_tts.Communicate(os.environ['AGY_TTS_TEXT'],os.environ['AGY_TTS_VOICE'])\n"
+                            + "    await c.save(os.environ['AGY_TTS_OUT'])\n"
+                            + "asyncio.run(go())\n";
+                    ProcessBuilder pb = new ProcessBuilder(pyBin.getAbsolutePath(), "-c", pyCode);
+                    pb.environment().put("HOME", filesDir);
+                    pb.environment().put("PREFIX", usrDir);
+                    pb.environment().put("TMPDIR", cacheDir.getAbsolutePath());
+                    pb.environment().put("LANG", "C.UTF-8");
+                    pb.environment().put("LC_ALL", "C.UTF-8");
+                    pb.environment().put("LD_LIBRARY_PATH", new File(appContext.getFilesDir(), "usr/lib").getAbsolutePath());
+                    pb.environment().put("SSL_CERT_FILE", certPem);
+                    pb.environment().put("CURL_CA_BUNDLE", certPem);
+                    pb.environment().put("OPENSSL_CONF", opensslCnf);
+                    pb.environment().put("AGY_TTS_TEXT", chunks.get(i));
+                    pb.environment().put("AGY_TTS_VOICE", voice);
+                    pb.environment().put("AGY_TTS_OUT", outMp3.getAbsolutePath());
+                    pb.redirectErrorStream(true);
+                    Process p = pb.start();
+                    synchronized (mpLock) {
+                        if (generation.get() != gen) {
+                            p.destroyForcibly();
+                            return true;
+                        }
+                        activeEdgeProcess = p;
+                    }
+                    int rc = p.waitFor();
+                    synchronized (mpLock) {
+                        if (activeEdgeProcess == p) activeEdgeProcess = null;
+                    }
+                    if (generation.get() != gen) {
+                        outMp3.delete();
+                        return true;
+                    }
+                    if (rc == 0 && outMp3.isFile() && outMp3.length() >= 256) {
+                        synthesized = true;
+                    } else {
+                        outMp3.delete();
+                        if (attempt == 0) {
+                            try { Thread.sleep(300); } catch (InterruptedException ignored) {}
+                        }
+                    }
+                } catch (Exception e) {
+                    Log.w(TAG, "Edge-TTS synth error: " + e.getMessage());
+                    outMp3.delete();
+                }
+            }
+            if (!synthesized) return (i > 0);
+            boolean played = playAudioFileSync(outMp3, gen);
+            outMp3.delete();
+            if (!played) return (i > 0);
+        }
+        if (generation.get() == gen) {
+            speaking = false;
+            paused = false;
+            activeMsgId = "";
+            notifyWeb("idle", "");
+        }
+        return true;
+    }
+
+    // --- Engine 3: Offline Android TTS ---
+
+    private boolean speakAndroid(String clean, String id, int startChunk) {
+        usingMediaPlayer = false;
         if (!ready) {
             pendingText = clean;
             pendingMsgId = id;
@@ -239,7 +729,7 @@ public final class TtsManager {
             notifyWeb("playing", msgId);
             return true;
         } catch (Exception e) {
-            Log.w(TAG, "speak error: " + e.getMessage());
+            Log.w(TAG, "Android TTS speak error: " + e.getMessage());
             speaking = false;
             paused = false;
             activeMsgId = "";
@@ -248,152 +738,9 @@ public final class TtsManager {
         }
     }
 
-    public synchronized void pause() {
-        if (!speaking || paused) return;
-        paused = true;
-        if (usingEdge) {
-            if (mediaPlayer != null) {
-                try {
-                    if (mediaPlayer.isPlaying()) {
-                        mediaPlayer.pause();
-                    }
-                } catch (Exception ignored) {}
-            }
-        } else {
-            if (tts != null) {
-                try { tts.stop(); } catch (Exception ignored) {}
-            }
-        }
-        notifyWeb("paused", activeMsgId);
-    }
+    // --- Shared MediaPlayer playback with reliable non-deadlocking Pause/Resume ---
 
-    public synchronized void resume() {
-        if (!speaking || !paused) return;
-        paused = false;
-        if (usingEdge) {
-            if (mediaPlayer != null) {
-                try {
-                    mediaPlayer.start();
-                } catch (Exception ignored) {}
-            }
-            notifyWeb("playing", activeMsgId);
-        } else {
-            if (!androidChunks.isEmpty()) {
-                speakAndroidInternal("", activeMsgId, androidChunkIndex);
-            } else {
-                speaking = false;
-                activeMsgId = "";
-                notifyWeb("idle", "");
-            }
-        }
-    }
-
-    public synchronized void togglePause() {
-        if (!speaking) return;
-        if (paused) {
-            resume();
-        } else {
-            pause();
-        }
-    }
-
-    private boolean speakEdgePipeline(String text, String msgId, String voice, int gen) {
-        File pyBin = new File(appContext.getFilesDir(), "usr/bin/python3");
-        if (!pyBin.isFile()) {
-            return false;
-        }
-        List<String> chunks = splitChunks(text, 550);
-        if (chunks.isEmpty()) return false;
-
-        File cacheDir = new File(appContext.getCacheDir(), "agy_tts");
-        if (!cacheDir.exists()) cacheDir.mkdirs();
-
-        String filesDir = appContext.getFilesDir().getAbsolutePath();
-        String usrDir = new File(appContext.getFilesDir(), "usr").getAbsolutePath();
-        String certPem = new File(appContext.getFilesDir(), "usr/etc/tls/cert.pem").getAbsolutePath();
-        String opensslCnf = new File(appContext.getFilesDir(), "usr/etc/tls/openssl.cnf").getAbsolutePath();
-
-        for (int i = 0; i < chunks.size(); i++) {
-            if (generation.get() != gen) return true;
-            // Wait if user paused between chunks
-            while (paused && generation.get() == gen) {
-                try { Thread.sleep(150); } catch (InterruptedException ignored) { break; }
-            }
-            if (generation.get() != gen) return true;
-
-            File outMp3 = new File(cacheDir, "chunk_" + gen + "_" + i + ".mp3");
-            boolean synthesized = false;
-            for (int attempt = 0; attempt < 2 && !synthesized; attempt++) {
-                if (generation.get() != gen) return true;
-                if (outMp3.exists()) outMp3.delete();
-                try {
-                    String pyCode = "import asyncio,os,edge_tts\n"
-                            + "async def go():\n"
-                            + "    c=edge_tts.Communicate(os.environ['AGY_TTS_TEXT'],os.environ['AGY_TTS_VOICE'])\n"
-                            + "    await c.save(os.environ['AGY_TTS_OUT'])\n"
-                            + "asyncio.run(go())\n";
-                    ProcessBuilder pb = new ProcessBuilder(pyBin.getAbsolutePath(), "-c", pyCode);
-                    pb.environment().put("HOME", filesDir);
-                    pb.environment().put("PREFIX", usrDir);
-                    pb.environment().put("TMPDIR", cacheDir.getAbsolutePath());
-                    pb.environment().put("LANG", "C.UTF-8");
-                    pb.environment().put("LC_ALL", "C.UTF-8");
-                    pb.environment().put("LD_LIBRARY_PATH", new File(appContext.getFilesDir(), "usr/lib").getAbsolutePath());
-                    pb.environment().put("SSL_CERT_FILE", certPem);
-                    pb.environment().put("CURL_CA_BUNDLE", certPem);
-                    pb.environment().put("OPENSSL_CONF", opensslCnf);
-                    pb.environment().put("AGY_TTS_TEXT", chunks.get(i));
-                    pb.environment().put("AGY_TTS_VOICE", voice);
-                    pb.environment().put("AGY_TTS_OUT", outMp3.getAbsolutePath());
-                    pb.redirectErrorStream(true);
-                    Process p = pb.start();
-                    synchronized (this) {
-                        if (generation.get() != gen) {
-                            p.destroyForcibly();
-                            return true;
-                        }
-                        activeEdgeProcess = p;
-                    }
-                    int rc = p.waitFor();
-                    synchronized (this) {
-                        if (activeEdgeProcess == p) activeEdgeProcess = null;
-                    }
-                    if (generation.get() != gen) {
-                        outMp3.delete();
-                        return true;
-                    }
-                    if (rc == 0 && outMp3.isFile() && outMp3.length() >= 256) {
-                        synthesized = true;
-                    } else {
-                        outMp3.delete();
-                        if (attempt == 0) {
-                            try { Thread.sleep(300); } catch (InterruptedException ignored) {}
-                        }
-                    }
-                } catch (Exception e) {
-                    Log.w(TAG, "Edge-TTS synth error: " + e.getMessage());
-                    outMp3.delete();
-                }
-            }
-            if (!synthesized) {
-                return (i > 0);
-            }
-            if (!playMp3Sync(outMp3, gen)) {
-                outMp3.delete();
-                return (i > 0);
-            }
-            outMp3.delete();
-        }
-        if (generation.get() == gen) {
-            speaking = false;
-            paused = false;
-            activeMsgId = "";
-            notifyWeb("idle", "");
-        }
-        return true;
-    }
-
-    private boolean playMp3Sync(File mp3, final int gen) {
+    private boolean playAudioFileSync(File audioFile, final int gen) {
         final Object lock = new Object();
         final boolean[] finished = new boolean[]{false};
         final boolean[] ok = new boolean[]{true};
@@ -404,7 +751,7 @@ public final class TtsManager {
                     .setUsage(AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build());
-            mp.setDataSource(mp3.getAbsolutePath());
+            mp.setDataSource(audioFile.getAbsolutePath());
             mp.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
                 @Override
                 public void onCompletion(MediaPlayer m) {
@@ -426,21 +773,20 @@ public final class TtsManager {
                 }
             });
             mp.prepare();
-            try {
-                if (android.os.Build.VERSION.SDK_INT >= 23 && Math.abs(speechRate - 1.0f) > 0.02f) {
-                    mp.setPlaybackParams(mp.getPlaybackParams().setSpeed(speechRate));
-                }
-            } catch (Exception ignored) {}
-            synchronized (this) {
+            synchronized (mpLock) {
                 if (generation.get() != gen) {
                     mp.release();
                     return true;
                 }
                 mediaPlayer = mp;
             }
-            // Respect pause if user tapped Pause right while chunk was synthesizing
             if (!paused) {
                 mp.start();
+                try {
+                    if (android.os.Build.VERSION.SDK_INT >= 23 && Math.abs(speechRate - 1.0f) > 0.02f && mp.isPlaying()) {
+                        mp.setPlaybackParams(mp.getPlaybackParams().setSpeed(speechRate));
+                    }
+                } catch (Exception ignored) {}
             }
             synchronized (lock) {
                 while ((!finished[0] || paused) && generation.get() == gen) {
@@ -452,7 +798,7 @@ public final class TtsManager {
             Log.w(TAG, "MediaPlayer error: " + e.getMessage());
             return false;
         } finally {
-            synchronized (this) {
+            synchronized (mpLock) {
                 if (mediaPlayer == mp) mediaPlayer = null;
             }
             if (mp != null) {
@@ -462,79 +808,24 @@ public final class TtsManager {
         }
     }
 
-    private synchronized void stopPlaybackOnly() {
+    private void stopPlaybackOnly() {
         pendingText = null;
         pendingMsgId = null;
-        paused = false;
         androidChunks.clear();
         androidChunkIndex = 0;
-        if (activeEdgeProcess != null) {
-            try { activeEdgeProcess.destroyForcibly(); } catch (Exception ignored) {}
-            activeEdgeProcess = null;
-        }
-        if (mediaPlayer != null) {
-            try { if (mediaPlayer.isPlaying()) mediaPlayer.stop(); } catch (Exception ignored) {}
-            try { mediaPlayer.release(); } catch (Exception ignored) {}
-            mediaPlayer = null;
+        synchronized (mpLock) {
+            if (activeEdgeProcess != null) {
+                try { activeEdgeProcess.destroyForcibly(); } catch (Exception ignored) {}
+                activeEdgeProcess = null;
+            }
+            if (mediaPlayer != null) {
+                try { if (mediaPlayer.isPlaying()) mediaPlayer.stop(); } catch (Exception ignored) {}
+                try { mediaPlayer.release(); } catch (Exception ignored) {}
+                mediaPlayer = null;
+            }
         }
         if (tts != null) {
             try { tts.stop(); } catch (Exception ignored) {}
-        }
-    }
-
-    public synchronized void stop() {
-        generation.incrementAndGet();
-        stopPlaybackOnly();
-        speaking = false;
-        paused = false;
-        activeMsgId = "";
-        notifyWeb("idle", "");
-    }
-
-    public boolean isSpeaking() {
-        return speaking && !paused;
-    }
-
-    public boolean isPaused() {
-        return speaking && paused;
-    }
-
-    public synchronized void setRate(float rate) {
-        float clamped = Math.max(0.75f, Math.min(2.0f, rate));
-        this.speechRate = clamped;
-        appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .edit().putFloat(KEY_RATE, clamped).apply();
-        if (tts != null && ready) {
-            try { tts.setSpeechRate(clamped); } catch (Exception ignored) {}
-        }
-    }
-
-    public float getRate() {
-        return speechRate;
-    }
-
-    public synchronized void setVoice(String voice) {
-        String v = (voice != null && !voice.trim().isEmpty()) ? voice.trim() : VOICE_HOAIMY;
-        this.voiceId = v;
-        appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .edit().putString(KEY_VOICE, v).apply();
-    }
-
-    public String getVoice() {
-        return voiceId;
-    }
-
-    public synchronized void shutdown() {
-        generation.incrementAndGet();
-        stopPlaybackOnly();
-        speaking = false;
-        paused = false;
-        activeMsgId = "";
-        ready = false;
-        initializing = false;
-        if (tts != null) {
-            try { tts.shutdown(); } catch (Exception ignored) {}
-            tts = null;
         }
     }
 
