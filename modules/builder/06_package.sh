@@ -25,16 +25,25 @@ aapt package -f \
     -I "$ANDROID_JAR" \
     -F "$UNALIGNED_APK"
 
-echo "[*] [06_package] Injecting classes.dex and assets into APK..."
-python3 - "$UNALIGNED_APK" "$DEX_FILE" "$STAGE_ASSETS" <<'PY'
+echo "[*] [06_package] Injecting classes.dex, jniLibs, and assets into APK..."
+JNI_LIBS_DIR="$APP_DIR/src/main/jniLibs"
+python3 - "$UNALIGNED_APK" "$DEX_FILE" "$STAGE_ASSETS" "$JNI_LIBS_DIR" <<'PY'
 import sys, zipfile, os
 
 apk_path = sys.argv[1]
 dex_path = sys.argv[2]
 assets_dir = sys.argv[3]
+jni_dir = sys.argv[4] if len(sys.argv) > 4 else ""
 
 with zipfile.ZipFile(apk_path, "a", compression=zipfile.ZIP_DEFLATED) as z:
     z.write(dex_path, "classes.dex")
+    if jni_dir and os.path.isdir(jni_dir):
+        for root, dirs, files in os.walk(jni_dir):
+            for f in files:
+                if f.endswith(".so"):
+                    full = os.path.join(root, f)
+                    rel = os.path.join("lib", os.path.relpath(full, jni_dir))
+                    z.write(full, rel, compress_type=zipfile.ZIP_STORED)
     if os.path.isdir(assets_dir):
         staging_parent = os.path.dirname(assets_dir)
         for root, dirs, files in os.walk(assets_dir):

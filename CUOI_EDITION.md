@@ -1,4 +1,4 @@
-# Antigravity Android — DangDuyCuoc Edition (`v3.8.11`)
+# Antigravity Android — DangDuyCuoc Edition (`v3.9.0`)
 
 > **Hướng dẫn nhanh cho AI & Developer:** Đọc kỹ file này trước khi chỉnh sửa, nâng cấp hoặc merge code từ upstream (`werdio325-png/antigravity-android`).
 
@@ -6,23 +6,27 @@
 
 ## 1. Tổng quan bản Fork
 - **Repo cá nhân:** `DangDuyCuoc/antigravity-android` (fork từ `werdio325-png/antigravity-android`).
-- **Phiên bản hiện tại:** `v3.8.11` (`versionCode=54`, `package="com.agy"`, port `45157`, Gateway port `45160`, Custom Provider Proxy port `50999`).
-- **Mục tiêu:** Giữ toàn bộ sức mạnh Linux ARM64 cục bộ (`pkg`, Python, Node, Git, Shizuku `rish`, `agy-daemon`, truy cập `/sdcard` & mạng LAN) của `com.agy`, đồng thời tích hợp **Model API Ngoài (BYOK)** chạy chung danh sách với model Google gốc và các tính năng tiện ích từ app **Google Antigravity Mobile**.
+- **Phiên bản hiện tại:** `v3.9.0` (`versionCode=58`, `package="com.agy"`, port `45157`, Gateway port `45160`, Custom Provider Proxy port `50999`).
+- **Mục tiêu:** Giữ toàn bộ sức mạnh Linux ARM64 cục bộ (`pkg`, Python, Node, Git, Shizuku `rish`, `agy-daemon`, truy cập `/sdcard` & mạng LAN) của `com.agy`, đồng thời tích hợp **Model API Ngoài (BYOK)** chạy chung danh sách với model Google gốc và trợ lý giọng nói **2 chiều (TinyASR Offline Mic + Gemini/Hoài My/Android TTS)**.
 
 ---
 
 ## 2. Danh sách các tối ưu & tính năng đã tích hợp
 
-### A. Tích hợp Model API Ngoài — BYOK & Dual-Engine TTS (`v3.8.0` → `v3.8.11`)
+### A. Tích hợp Model API Ngoài — BYOK & Trợ lý Giọng nói 2 chiều (`v3.8.0` → `v3.9.0`)
 - **Proxy lõi (`app/src/main/java/com/agy/core/CustomProviderProxy.java` + `config/custom-providers.zip`):**
   - Đóng gói lõi `vahapogut/antigravity-add-model` v2.3.0 vào `config/custom-providers.zip` (được `modules/builder/05_stage_assets.py` đóng gói vào assets và tự giải nén bằng marker `vahapogut-2.3.0-agy1`).
   - Tự động khởi chạy ngầm trên `127.0.0.1:50999` ngay khi mở app (dùng `runtime/bin/node` kèm `LD_LIBRARY_PATH`), không hiện popup hay toast thừa.
   - Hợp nhất danh sách model Google gốc và model API ngoài (GitHub Models, Gemini API, Groq, OpenRouter, Mistral, Cerebras, OpenAI-compatible...) trong cùng khung chọn model; hỗ trợ chuỗi dự phòng (fallback chain) tự động.
   - Các bản vá tích hợp trong dist: thêm `maxInputTokens`, lược bỏ trường `reasoning_content` khi gọi Groq/OpenAI, và điều hướng `browserLauncher` qua `am broadcast com.agy.ACTION_OPEN_URL`.
   - Hỗ trợ `invokeRpcSync()` để gọi RPC nội bộ trực tiếp từ Java.
-- **Đọc giọng nói Dual-Engine TTS (`TtsManager.java` + `GatewayDispatcher.java` + `agy-say`, `v3.8.8` → `v3.8.11`):**
-  - Hỗ trợ 3 giọng chọn 1 chạm trong **Settings → Models → Đọc giọng nói (TTS)**: **Hoài My (Nữ)** (`vi-VN-HoaiMyNeural`), **Nam Minh (Nam)** (`vi-VN-NamMinhNeural`) qua Edge-TTS phát bằng `MediaPlayer`, và **Android (Offline)** (tự động fallback khi mất mạng).
-  - **Tạm dừng & Nghe tiếp chuẩn từng giây (`v3.8.11`):** Nút Loa dưới bài hiện **icon loa tĩnh** khi dừng và **icon loa kèm 3 vạch sóng âm nhảy động** khi đang đọc; kèm **nút tròn nổi Play/Pause góc trên phải kiểu Gemini** (chạm để Tạm dừng/Nghe tiếp đúng chỗ đang dở, nhấn giữ 0.5s để tắt hẳn).
+- **Nhập giọng nói Offline TinyASR (`AsrManager.java` + `libtinyasr_jni.so`, `v3.9.0`):**
+  - Nhúng trực tiếp thư viện Rust JNI `libtinyasr_jni.so` (1,9 MB, `arm64-v8a`) vào APK qua `06_package.sh` + tự tải model Tiếng Việt `vi.tzf` & Silero VAD (~32 MB) lần đầu bấm Mic.
+  - Đấu thẳng vào nút **Mic (`🎤`) zin** cạnh nút Gửi `→` trên khung chat (phóng to `34×34px` bằng nút Gửi, đẩy cách `12px` tránh bấm nhầm, hiệu ứng đỏ ruby nhịp thở khi đang nghe).
+  - Thu âm 16kHz real-time, đổ chữ trực tiếp vào ô nhập liệu Antigravity offline 100%, tự dừng TTS trước khi mở Mic.
+- **Đọc giọng nói Multi-Engine TTS (`TtsManager.java` + `GatewayDispatcher.java` + `agy-say`, `v3.8.8` → `v3.8.14`):**
+  - Hỗ trợ 5 giọng chọn 1 chạm trong **Settings → Models → Đọc giọng nói (TTS)**: **Gemini Nữ (Aoede)**, **Gemini Nam (Puck)** (24kHz chính hãng Google), **Hoài My (Edge)**, **Nam Minh (Edge)**, và **Android (Offline)** (xuất WAV phát qua `MediaPlayer` cho Pause/Resume chuẩn từng mili-giây).
+  - **Tạm dừng & Nghe tiếp chuẩn từng mili-giây:** Nút Loa `18px` dưới bài hiện **icon loa tĩnh** khi dừng và **3 vạch sóng âm nhảy động** khi đang đọc; kèm **nút tròn nổi Play/Pause góc trên phải kiểu Gemini** (chạm để Tạm dừng/Nghe tiếp đúng chỗ đang dở, nhấn giữ 0.5s để tắt hẳn).
   - Hỗ trợ công tắc **Tự đọc khi AI trả lời xong (Auto-TTS)**, chọn tốc độ (`0.9x` / `1.05x` / `1.25x` / `1.5x`), nút **Đọc thử**, và lệnh CLI **`agy-say`** (qua Gateway `127.0.0.1:45160`).
 - **Cầu nối Native–Web (`AndroidBridge.java` + `MainActivity.java`):**
   - Bổ sung `AndroidBridge.addonRpcAsync` (có xác thực `blobBridgeToken`), nhóm hàm `ttsSpeak`/`ttsStop`/`ttsSetRate`/`ttsGetRate`, và `MainActivity.evalMainJs`.

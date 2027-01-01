@@ -27,6 +27,7 @@ public final class AndroidBridge {
     private final EngineConfigJson config;
     private final String blobBridgeToken = createBlobBridgeToken();
     private final com.agy.core.TtsManager tts;
+    private final com.agy.core.AsrManager asr;
     private volatile WeakReference<MainActivity> activityRef;
 
     public AndroidBridge(Context context, RuntimeManager runtime,
@@ -36,6 +37,7 @@ public final class AndroidBridge {
         this.engine = new EngineBridge(runtime);
         this.config = new EngineConfigJson(this.appContext, runtime, engine, shizuku, themeBridge);
         this.tts = com.agy.core.TtsManager.shared(this.appContext);
+        this.asr = com.agy.core.AsrManager.shared(this.appContext);
     }
 
     /** Host activity, used to dismiss the native splash once the UI has painted. */
@@ -232,6 +234,30 @@ public final class AndroidBridge {
 
     public void shutdownTts() {
         tts.shutdown();
+    }
+
+    @JavascriptInterface
+    public void asrToggle(String lang) {
+        asr.toggle(lang);
+    }
+
+    @JavascriptInterface
+    public void asrStart(String lang) {
+        asr.start(lang);
+    }
+
+    @JavascriptInterface
+    public void asrStop() {
+        asr.stop();
+    }
+
+    @JavascriptInterface
+    public boolean asrIsListening() {
+        return asr.isListening();
+    }
+
+    public void shutdownAsr() {
+        asr.shutdown();
     }
 
     private boolean matchesNativeBridgeToken(String candidate) {

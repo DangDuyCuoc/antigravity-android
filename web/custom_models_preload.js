@@ -160,10 +160,18 @@
         text-overflow: ellipsis;
       }
       html.light .agy-cm-name { color: #111827; }
+      .agy-model-bold {
+        font-weight: 600;
+      }
+      .agy-model-sub {
+        font-weight: 400;
+        opacity: 0.62;
+        margin-left: 4px;
+      }
       .agy-model-note {
         font-size: 0.94em;
         font-weight: 500;
-        margin-left: 4px;
+        margin-left: 5px;
         white-space: nowrap;
         color: #fbbf24;
       }
@@ -175,7 +183,7 @@
       .agy-model-note.agy-note-backup { color: #fb923c; }
       .agy-model-note.agy-note-fast { color: #2dd4bf; }
       html.light .agy-model-note { color: #d97706; }
-      html.light .agy-model-note.agy-note-code { color: #059669; }
+      html.light .agy-model-note.agy-note-code { color: #16a34a; }
       html.light .agy-model-note.agy-note-chat { color: #2563eb; }
       html.light .agy-model-note.agy-note-multi { color: #0284c7; }
       html.light .agy-model-note.agy-note-deep { color: #d97706; }
@@ -250,6 +258,60 @@
       html.light .agy-tts-btn { color: #d97706; }
       html.light .agy-tts-btn.speaking { color: #0284c7; background: rgba(2,132,199,0.12); }
       html.light #agy-tts-fab { background: #60a5fa; color: #0f172a; box-shadow: 0 6px 18px rgba(37,99,235,0.28); }
+      .agy-asr-mic {
+        width: 34px !important;
+        height: 34px !important;
+        min-width: 34px !important;
+        min-height: 34px !important;
+        margin-right: 12px !important;
+        border-radius: 50% !important;
+        transition: background .15s, transform .12s, box-shadow .2s, color .15s !important;
+      }
+      .agy-asr-mic svg {
+        width: 20px !important;
+        height: 20px !important;
+      }
+      .agy-asr-mic.listening {
+        background: #ef4444 !important;
+        color: #ffffff !important;
+        box-shadow: 0 0 0 4px rgba(239,68,68,0.28), 0 4px 14px rgba(239,68,68,0.45) !important;
+        animation: agyMicPulse 1.2s ease-in-out infinite;
+      }
+      .agy-asr-mic.listening svg { color: #ffffff !important; }
+      .agy-asr-mic.loading {
+        background: rgba(245,158,11,0.22) !important;
+        color: #f59e0b !important;
+      }
+      @keyframes agyMicPulse {
+        0%, 100% { box-shadow: 0 0 0 3px rgba(239,68,68,0.24), 0 4px 12px rgba(239,68,68,0.4); }
+        50% { box-shadow: 0 0 0 7px rgba(239,68,68,0.14), 0 4px 18px rgba(239,68,68,0.55); }
+      }
+      #agy-asr-toast {
+        position: fixed;
+        left: 50%;
+        bottom: 84px;
+        transform: translateX(-50%);
+        z-index: 9999;
+        background: rgba(20, 22, 28, 0.92);
+        color: #f3f4f6;
+        border: 1px solid rgba(255,255,255,0.12);
+        border-radius: 999px;
+        padding: 6px 14px;
+        font-size: 12px;
+        font-weight: 500;
+        white-space: nowrap;
+        max-width: 90vw;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+        pointer-events: none;
+        display: none;
+      }
+      #agy-asr-toast.visible { display: block; }
+      html.light #agy-asr-toast {
+        background: rgba(17, 24, 39, 0.9);
+        color: #ffffff;
+      }
       .agy-tts-rates {
         display: flex;
         gap: 6px;
@@ -1277,18 +1339,48 @@
     if (!el || !el.firstChild || el.firstChild.nodeType !== 3) return;
     const textNode = el.firstChild;
     const raw = textNode.nodeValue || '';
-    const m = raw.match(/^(.+?)\s+(\[[^\]]+\])\s*$/);
+    if (raw.indexOf('[') === -1 && raw.indexOf('(') === -1) return;
+
+    // Parse: "<MainName> (<SubLabel>) [<Note>]" (subLabel and note each optional)
+    const m = raw.match(/^(.+?)(?:\s+(\([^)]+\)))?(?:\s+(\[[^\]]+\]))\s*$/)
+      || raw.match(/^(.+?)\s+(\([^)]+\))\s*$/);
     if (!m) return;
+
+    const mainName = (m[1] || '').trim();
+    const subLabel = m[2] || '';
+    const noteTag = m[3] || '';
+    if (!mainName || (!subLabel && !noteTag)) return;
+
     // Keep React's original text node intact to prevent reconciliation errors
-    textNode.nodeValue = m[1];
-    let badge = el.querySelector(':scope > span.agy-model-note');
-    if (!badge) {
-      badge = document.createElement('span');
-      el.appendChild(badge);
+    textNode.nodeValue = mainName;
+    el.classList.add('agy-model-bold');
+
+    let subEl = el.querySelector(':scope > span.agy-model-sub');
+    if (subLabel) {
+      if (!subEl) {
+        subEl = document.createElement('span');
+        subEl.className = 'agy-model-sub';
+        el.appendChild(subEl);
+      }
+      subEl.textContent = subLabel;
+    } else if (subEl) {
+      subEl.remove();
     }
-    const cls = classifyNoteClass(m[2]);
-    badge.className = cls ? ('agy-model-note ' + cls) : 'agy-model-note';
-    badge.textContent = m[2];
+
+    let badge = el.querySelector(':scope > span.agy-model-note');
+    if (noteTag) {
+      if (!badge) {
+        badge = document.createElement('span');
+        el.appendChild(badge);
+      } else if (subEl && badge.previousSibling !== subEl) {
+        el.appendChild(badge);
+      }
+      const cls = classifyNoteClass(noteTag);
+      badge.className = cls ? ('agy-model-note ' + cls) : 'agy-model-note';
+      badge.textContent = noteTag;
+    } else if (badge) {
+      badge.remove();
+    }
   }
 
   function decorateModelTags() {
@@ -1297,8 +1389,11 @@
       const nodes = panel.querySelectorAll('span, div, button');
       for (let i = 0; i < nodes.length; i++) {
         const el = nodes[i];
-        if (el.firstChild && el.firstChild.nodeType === 3 && el.firstChild.nodeValue.indexOf('[') !== -1) {
-          decorateElementNote(el);
+        if (el.firstChild && el.firstChild.nodeType === 3) {
+          const v = el.firstChild.nodeValue || '';
+          if (v.indexOf('[') !== -1 || v.indexOf('(') !== -1) {
+            decorateElementNote(el);
+          }
         }
       }
     });
@@ -1586,6 +1681,135 @@
     }
   }
 
+  // --- Offline TinyASR Mic Controller (wires native composer mic button) ---
+  let asrState = 'idle'; // 'idle' | 'loading' | 'listening'
+  let asrBaseText = '';
+  let asrToastTimer = null;
+
+  function showAsrToast(msg, autoHideMs) {
+    let el = document.getElementById('agy-asr-toast');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'agy-asr-toast';
+      document.body.appendChild(el);
+    }
+    clearTimeout(asrToastTimer);
+    if (!msg) {
+      el.classList.remove('visible');
+      return;
+    }
+    el.textContent = msg;
+    el.classList.add('visible');
+    if (autoHideMs > 0) {
+      asrToastTimer = setTimeout(() => { el.classList.remove('visible'); }, autoHideMs);
+    }
+  }
+
+  function findChatComposer() {
+    // Prefer Lexical/contenteditable chat input box, fallback to visible textarea
+    const editables = Array.from(document.querySelectorAll('[contenteditable="true"]'))
+      .filter(el => el.offsetParent !== null && !el.closest('#agy-custom-models-section'));
+    if (editables.length) return editables[editables.length - 1];
+    const textareas = Array.from(document.querySelectorAll('textarea'))
+      .filter(el => el.offsetParent !== null && !el.closest('.agy-cm-modal'));
+    if (textareas.length) return textareas[textareas.length - 1];
+    return null;
+  }
+
+  function getComposerText(el) {
+    if (!el) return '';
+    if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') return (el.value || '').trim();
+    return (el.innerText || el.textContent || '').trim();
+  }
+
+  function setComposerText(el, fullText) {
+    if (!el) return;
+    if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') {
+      const proto = el.tagName === 'TEXTAREA' ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
+      const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+      if (setter) setter.call(el, fullText);
+      else el.value = fullText;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      return;
+    }
+    try {
+      el.focus();
+      const sel = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      sel.removeAllRanges();
+      sel.addRange(range);
+      document.execCommand('insertText', false, fullText);
+    } catch (_) {
+      el.textContent = fullText;
+      el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: fullText }));
+    }
+  }
+
+  function updateMicButtonsUi() {
+    document.querySelectorAll('.agy-asr-mic').forEach((btn) => {
+      btn.classList.toggle('listening', asrState === 'listening');
+      btn.classList.toggle('loading', asrState === 'loading');
+      btn.title = asrState === 'listening' ? 'Đang nghe offline (bấm để dừng)' : 'Nhập giọng nói offline (TinyASR)';
+    });
+  }
+
+  window.__agyAsrEvent = function (type, payload) {
+    if (type === 'state') {
+      asrState = String(payload || 'idle');
+      updateMicButtonsUi();
+      if (asrState === 'idle') {
+        showAsrToast('', 0);
+      }
+      return;
+    }
+    if (type === 'status') {
+      const persist = (asrState === 'loading' || asrState === 'listening');
+      showAsrToast(String(payload || ''), persist ? 0 : 2800);
+      return;
+    }
+    if (type === 'partial' || type === 'final') {
+      const spoken = String(payload || '').trim();
+      if (!spoken) return;
+      const composer = findChatComposer();
+      if (!composer) return;
+      const combined = asrBaseText ? (asrBaseText + ' ' + spoken) : spoken;
+      setComposerText(composer, combined);
+      if (type === 'final') {
+        showAsrToast('Đã nhận diện xong', 1600);
+      }
+    }
+  };
+
+  function wireNativeMicButtons() {
+    const btns = document.querySelectorAll('button[aria-label="Record voice memo"], button[aria-label="Stop recording"]');
+    for (let i = 0; i < btns.length; i++) {
+      const btn = btns[i];
+      if (!btn.classList.contains('agy-asr-mic')) {
+        btn.classList.add('agy-asr-mic');
+      }
+      if (btn.dataset.agyAsrWired === '1') continue;
+      btn.dataset.agyAsrWired = '1';
+      btn.addEventListener('click', (e) => {
+        const android = window.Android || window.AndroidBridge;
+        if (!android || typeof android.asrToggle !== 'function') return;
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        if (asrState === 'idle') {
+          const composer = findChatComposer();
+          asrBaseText = getComposerText(composer);
+        }
+        try {
+          android.asrToggle('vi');
+        } catch (err) {
+          showAsrToast('Lỗi Mic: ' + err.message, 2800);
+        }
+      }, true);
+    }
+    updateMicButtonsUi();
+  }
+
   // Observe DOM changes lightly (debounced) to mount whenever Settings -> Models or Usage opens
   let timer = null;
   let rafId = 0;
@@ -1602,6 +1826,7 @@
       ensureMounted();
       decorateModelTags();
       injectTtsButtons();
+      wireNativeMicButtons();
     }, 180);
   });
 
@@ -1611,6 +1836,7 @@
     ensureMounted();
     decorateModelTags();
     injectTtsButtons();
+    wireNativeMicButtons();
     // Avoid auto-reading historical messages on initial chat load
     setTimeout(() => { ttsBootReady = true; }, 2000);
     // Pre-warm model list silently in background

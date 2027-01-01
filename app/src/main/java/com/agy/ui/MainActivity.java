@@ -258,6 +258,7 @@ public class MainActivity extends Activity
         AppLifecycle.destroy(handler);
         if (androidBridge != null) {
             androidBridge.shutdownTts();
+            androidBridge.shutdownAsr();
             androidBridge.setActivity(null);
         }
         if (rootLayout != null) {
